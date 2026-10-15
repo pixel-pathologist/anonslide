@@ -1,0 +1,44 @@
+[project]
+name = "anonslide"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Nikhil Ravikumar", email = "nikhdpro@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "openslide-bin>=4.0.1.2",
+    "openslide-python>=1.4.6",
+    "pydantic>=2.13.5",
+    "tools",
+    "mirax",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "coverage>=7.16.2",
+    "pytest>=9.1.1",
+    "ruff>=0.16.10",
+]
+
+[tool.uv.workspace]
+members = [
+    "src/packages/*",
+    "src/packages/tools",
+    "src/packages/slide-managers",
+    "src/packages/mirax",
+]
+
+[tool.uv.sources]
+tools = { workspace = true }
+mirax = { workspace = true }
+
+[tool.pyright]
+executionEnvironments = [{root = "src"}]
+venvPath = "."
+venv = ".venv"

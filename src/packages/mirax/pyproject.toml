@@ -12,6 +12,7 @@ dependencies = ["tools"]
 [tool.uv.sources]
 tools = { workspace = true }
 
+
 [project.scripts]
 mirax = "mirax:main"
 

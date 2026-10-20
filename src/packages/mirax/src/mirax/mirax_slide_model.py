@@ -5,14 +5,6 @@ from tools import SlideModel
 
 
 class MiraxSlideModel(SlideModel):
-    """
-    Extends SlideModel to add Mirax file-specific fields:
-    sub_dir_path: Path to the sub directory containing .dat files, slidedat.ini and index.dat
-    index_dat_path: Path to index.dat file
-    slidedat_ini_path: Path to slidedat.ini file
-    xml_exists: Flag as to whether the XML file exists or not (for modification)
-    xml_file_path: Path to xml file
-    """
     @computed_field
     @property
     def sub_dir_path(self) -> DirectoryPath:
@@ -39,7 +31,6 @@ class MiraxSlideModel(SlideModel):
         if self.xml_exists:
             return Path(self.file_path.parent / f"{self.slide_name}.xml")
 
-
 class MiraxAssociatedImage(BaseModel):
     """Where one associated image (label/macro/thumbnail) is stored.
 
@@ -55,8 +46,9 @@ class MiraxAssociatedImage(BaseModel):
         index_size_addr: byte address, inside Index.dat, of the 4-byte
                          "size" field of this record.
     """
+
     kind: str
-    dat_path: FilePath
+    dat_path: Path
     offset: int
     length: int
     image_format: str

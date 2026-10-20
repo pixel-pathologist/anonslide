@@ -26,7 +26,7 @@ metadata: the old object's Index.dat view is outdated.
 import os
 import struct
 
-from .mirax_parser import AssociatedImage, MiraxSlideParser
+from .mirax_parser import MiraxAssociatedImage, MiraxSlideParser
 
 _JPEG_MAGIC = b"\xff\xd8"
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -35,7 +35,7 @@ _INT32 = struct.Struct("<i")
 class MiraxLabelPatcher:
     """Writes a new image blob into a slide's data files.
 
-    The MiraxSlide passed in is only used to *locate* the record; the
+    The MiraxSlideParser passed in is only used to *locate* the record; the
     patcher opens the data files itself with explicit write handles and
     closes them again, so the slide object stays a read-only tool.
 
@@ -96,7 +96,7 @@ class MiraxLabelPatcher:
 
     # -- helper functions ------------------------------------------------------     
 
-    def _resolve(self) -> AssociatedImage:
+    def _resolve(self) -> MiraxAssociatedImage:
         info = self._slide.get_associated_image(self._kind)
         if info is None:
             raise ValueError(
@@ -105,7 +105,7 @@ class MiraxLabelPatcher:
 
         return info
     
-    def _repoint_record(self, info: AssociatedImage, position: int, size: int) -> None:
+    def _repoint_record(self, info: MiraxAssociatedImage, position: int, size: int) -> None:
 
         """Rewrite position/size of the record inside Index.dat.
 
@@ -125,7 +125,7 @@ class MiraxLabelPatcher:
             self._flush(index_file)
 
     @staticmethod
-    def _validate(image_bytes:bytes, info: AssociatedImage) -> None:
+    def _validate(image_bytes:bytes, info: MiraxAssociatedImage) -> None:
         """
         Check that the blob starts with the correct magic bytes of its format
         """

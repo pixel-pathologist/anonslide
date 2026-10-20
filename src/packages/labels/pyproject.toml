@@ -1,0 +1,25 @@
+[project]
+name = "labels"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Nikhil Ravikumar", email = "nikhdpro@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "pictex>=2.3.0",
+    "pillow>=12.3.0",
+]
+
+[tool.uv]
+override-dependencies = [
+    "skia-python==144.0.post2",
+]
+
+[project.scripts]
+labels = "labels:main"
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"

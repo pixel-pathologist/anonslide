@@ -7,7 +7,10 @@ authors = [
     { name = "Nikhil Ravikumar", email = "nikhdpro@gmail.com" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = ["mirax"]
+
+[tool.uv.sources]
+mirax = {"workspace" = true}
 
 [project.scripts]
 slide-managers = "slide_managers:main"

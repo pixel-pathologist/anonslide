@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from mirax import MiraxSlideModel, MiraxAssociatedImage
+from mirax import MiraxAssociatedImage, MiraxSlideModel
 from mirax.mirax_parser import MiraxSlideParser
 
 slide_path = "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1.mrxs"

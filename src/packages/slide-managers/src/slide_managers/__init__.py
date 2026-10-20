@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from slide-managers!")
+from .slide_manager import SlideManager

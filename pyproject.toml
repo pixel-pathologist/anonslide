@@ -13,6 +13,7 @@ dependencies = [
     "pydantic>=2.13.5",
     "tools",
     "mirax",
+    "labels",
 ]
 
 [build-system]
@@ -37,6 +38,12 @@ members = [
 [tool.uv.sources]
 tools = { workspace = true }
 mirax = { workspace = true }
+labels = { workspace = true }
+
+[tool.uv]
+override-dependencies = [
+    "skia-python==144.0.post2",
+]
 
 [tool.pyright]
 executionEnvironments = [{root = "src"}]

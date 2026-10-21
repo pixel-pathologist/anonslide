@@ -31,6 +31,7 @@ dependencies = [
     { name = "openslide-bin" },
     { name = "openslide-python" },
     { name = "pydantic" },
+    { name = "slide-managers" },
     { name = "tools" },
 ]
 
@@ -48,6 +49,7 @@ requires-dist = [
     { name = "openslide-bin", specifier = ">=4.0.1.2" },
     { name = "openslide-python", specifier = ">=1.4.6" },
     { name = "pydantic", specifier = ">=2.13.5" },
+    { name = "slide-managers", editable = "src/packages/slide-managers" },
     { name = "tools", editable = "src/packages/tools" },
 ]
 

@@ -14,6 +14,7 @@ dependencies = [
     "tools",
     "mirax",
     "labels",
+    "slide-managers"
 ]
 
 [build-system]
@@ -39,6 +40,7 @@ members = [
 tools = { workspace = true }
 mirax = { workspace = true }
 labels = { workspace = true }
+slide-managers = { workspace = true }
 
 [tool.uv]
 override-dependencies = [

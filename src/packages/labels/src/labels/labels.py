@@ -1,9 +1,11 @@
 from pictex import Canvas, Column, Row, Text
 from PIL import Image
 
-BACKGROUND = "#000000"
-TEXT = "#ffffff"
-FONT = "../../fonts/JetBrainsMonoNLNerdFontPropo-Regular.ttf"
+BACKGROUND = "#181825"
+TEXT = "#cdd6f4"
+TITLE = "#89b4fa"
+BORDER = "#b4befe"
+FONT = "./assets/fonts/JetBrainsMonoNLNerdFontPropo-Regular.ttf"
 
 
 def  make_image_with_info(width: int, height:int, info:dict[str,str]) -> Image.Image:
@@ -16,13 +18,13 @@ def  make_image_with_info(width: int, height:int, info:dict[str,str]) -> Image.I
 
     for index, (key, value) in enumerate(info.items()):
         line = Row(
-                Text(f"{f"{key}:"}").font_size(70).color(TEXT),
+                Text(f"{f"{key}:"}").font_size(70).color(TITLE),
                 Text(f"{value}").font_size(70).color(TEXT).align_self("start")
                 ).size(width=width * 0.8).align_self("center").justify_content("space-between")
         info_rows.append(line)
 
 
-    label = Column(*info_rows).background_color(BACKGROUND).justify_content("space-evenly").padding(40).size(width=width, height= height).border(10, "blue").border_radius("2%").overflow("hidden")
+    label = Column(*info_rows).background_color(BACKGROUND).justify_content("space-evenly").padding(40).size(width=width, height= height).border(10, BORDER).border_radius("2%").overflow("hidden")
     return Canvas().font_family(FONT).render(label).to_pillow()
 
 def main():

@@ -26,7 +26,8 @@ metadata: the old object's Index.dat view is outdated.
 import os
 import struct
 
-from .mirax_parser import MiraxAssociatedImage, MiraxSlideParser
+from .mirax_parser import MiraxSlideParser
+from .mirax_slide_model import MiraxAssociatedImage
 
 _JPEG_MAGIC = b"\xff\xd8"
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"

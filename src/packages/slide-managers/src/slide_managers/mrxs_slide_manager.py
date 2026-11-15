@@ -31,7 +31,7 @@ class MiraxSlideManager(SlideManager):
             None
         """
         try:
-            self.model = MiraxSlideModel(file_path = path, vendor = "MIRAX")
+            self.model = MiraxSlideModel(file_path=path, vendor="MIRAX")
         except ValidationError as err:
             print(f"{err}")
         except ValueError as err:
@@ -40,10 +40,10 @@ class MiraxSlideManager(SlideManager):
     def slide_info(self) -> None:
         print(self.model.slide_name)
 
-    def anonymize(self, info:dict[str,str]) -> None:
+    def anonymize(self, info: dict[str, str]) -> None:
         self._replace_label_with_new_label(info=info)
 
-    def _replace_label_with_new_label(self, info:dict[str,str]) -> None:
+    def _replace_label_with_new_label(self, info: dict[str, str]) -> None:
         """
         Private function to open the parser as a context manager,
         get the associated image asked for,
@@ -54,22 +54,24 @@ class MiraxSlideManager(SlideManager):
         with MiraxSlideParser(self.model) as parser:
             try:
                 current_assoc_image = parser.get_associated_image(image_kind)
-                print(f"Found existing associated image of type {image_kind} "
+                print(
+                    f"Found existing associated image of type {image_kind} "
                     f"located in file: {current_assoc_image.dat_path} "
                     f"of format {current_assoc_image.image_format}"
                     f"with offset: {current_assoc_image.offset} and length: {current_assoc_image.length}"
-                      )
+                )
             except MiraxParseError as parse_err:
                 print(f"{parse_err}")
 
-
             blob: bytes = parser.read_image_bytes("label")
-            new_image_blob: bytes = self._get_new_label_image(current_blob = blob, info=info)
-            
+            new_image_blob: bytes = self._get_new_label_image(
+                current_blob=blob, info=info
+            )
+
             patcher: MiraxLabelPatcher = MiraxLabelPatcher(parser, "label")
             patcher.patch_inplace(new_image_blob)
 
-    def _get_new_label_image(self, current_blob:bytes, info:dict[str,str]) -> bytes:
+    def _get_new_label_image(self, current_blob: bytes, info: dict[str, str]) -> bytes:
         """
         Get the blob of the current image,
         Use that to create a PIL image and calculate the required dimensions
@@ -81,9 +83,7 @@ class MiraxSlideManager(SlideManager):
         width = current_image.width
         height = current_image.height
         new_image: Image.Image = make_image_with_info(
-            width= width,
-            height= height,
-            info= info
+            width=width, height=height, info=info
         ).convert("RGB")
 
         image_buffer: BytesIO = BytesIO()
@@ -102,14 +102,16 @@ class MiraxSlideManager(SlideManager):
             None
         """
 
-    def _rename_slide_name_in_slidedat(self, new_name:str) -> None:
+    def _rename_slide_name_in_slidedat(self, new_name: str) -> None:
         from configparser import RawConfigParser
         from configparser import Error as ConfigError
 
         dat = RawConfigParser()
         try:
-            #use utf-8-sig to strip the byte order mark written by the scanner
-            with open(self.model.slidedat_ini_path, mode= "r+", encoding="utf-8-sig") as ini_file:
+            # use utf-8-sig to strip the byte order mark written by the scanner
+            with open(
+                self.model.slidedat_ini_path, mode="r+", encoding="utf-8-sig"
+            ) as ini_file:
                 dat.read_file(ini_file)
                 dat.set("GENERAL", "SLIDE_NAME", new_name)
                 dat.get("GENERAL", "SLIDE_NAME")
@@ -118,23 +120,22 @@ class MiraxSlideManager(SlideManager):
                 f"Could not read the ini file {self.model.slidedat_ini_path}: {err}"
             ) from err
 
-
         ## Incomplete = get MissingSectionHeader
 
-        
 
 def main():
     path: Path = Path("/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1.mrxs")
-    manager = MiraxSlideManager(path = path, format = "mrxs")
+    manager = MiraxSlideManager(path=path, format="mrxs")
     manager.slide_info()
 
     slide_info = {
-            "Number": "UK_1",
-            "Block": "TA",
-            "Stain": "CD3",
+        "Number": "UK_1",
+        "Block": "TA",
+        "Stain": "CD3",
     }
-    # manager.anonymize(slide_info) 
+    # manager.anonymize(slide_info)
     # manager._rename_slide_name_in_slidedat("UK_1_TA")
 
-if __name__ == "__main__": 
+
+if __name__ == "__main__":
     main()

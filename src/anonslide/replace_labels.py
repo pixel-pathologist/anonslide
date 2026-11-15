@@ -6,10 +6,11 @@ from mirax import MiraxSlideModel
 
 import time
 
-def replace_label_for_slide(slide_path:Path, info:dict[str,str]) -> None:
-    manager: MiraxSlideManager = MiraxSlideManager(path = slide_path, format = "mrxs")
+
+def replace_label_for_slide(slide_path: Path, info: dict[str, str]) -> None:
+    manager: MiraxSlideManager = MiraxSlideManager(path=slide_path, format="mrxs")
     manager.anonymize(info=info)
-    
+
 
 def main():
     dir_path = "/run/media/nikhil/T7/TRAPCAT Slides (Renamed)"
@@ -21,14 +22,9 @@ def main():
         stain = path_items[3]
         print(path)
         print(path_items)
-        info_dict = {
-            "Case": case,
-            "Block": block,
-            "Stain": stain
-        }
+        info_dict = {"Case": case, "Block": block, "Stain": stain}
         print(info_dict)
         replace_label_for_slide(slide_path=path, info=info_dict)
-
 
 
 if __name__ == "__main__":

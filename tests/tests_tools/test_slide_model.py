@@ -30,12 +30,13 @@ def test_load_non_wsi_file():
         model = SlideModel(file_path=Path(non_slide_path), vendor="MIRAX")
     assert "not a slide format detected by OpenSlide" in str(valerr.value)
 
+
 def test_load_non_existent_file():
     """
     Expect test to fail as this is not an actual file
     """
-    
+
     with pytest.raises(ValueError) as valerr:
-        path = Path(non_slide_path).parent/"abc.mrxs"
+        path = Path(non_slide_path).parent / "abc.mrxs"
         model = SlideModel(file_path=path, vendor="MIRAX")
     assert "Path does not point to a file" in str(valerr.value)

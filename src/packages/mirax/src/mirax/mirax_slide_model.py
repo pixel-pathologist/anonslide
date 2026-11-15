@@ -31,6 +31,7 @@ class MiraxSlideModel(SlideModel):
         if self.xml_exists:
             return Path(self.file_path.parent / f"{self.slide_name}.xml")
 
+
 class MiraxAssociatedImage(BaseModel):
     """Where one associated image (label/macro/thumbnail) is stored.
 

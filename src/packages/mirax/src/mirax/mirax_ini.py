@@ -16,10 +16,12 @@ def get_current_slide_name(path: Path) -> str:
     slide_name = parser["GENERAL"]["SLIDE_NAME"]
     return slide_name
 
-def sanitise(name:str)->str:
-    return name.strip().replace(" ","_").upper()
 
-def update_slide_name(path:Path, new_name:str) -> None:
+def sanitise(name: str) -> str:
+    return name.strip().replace(" ", "_").upper()
+
+
+def update_slide_name(path: Path, new_name: str) -> None:
     parser = configparser.RawConfigParser()
     parser.optionxform = lambda option: option
     with open(path, "r", encoding="utf-8-sig") as ini:
@@ -27,7 +29,7 @@ def update_slide_name(path:Path, new_name:str) -> None:
 
     parser["GENERAL"]["SLIDE_NAME"] = sanitise(new_name)
 
-    #Write the updated ini to file
+    # Write the updated ini to file
     with open(path, "w", encoding="utf-8-sig") as ini:
         parser.write(ini)
 
@@ -36,7 +38,6 @@ def main():
     print(get_current_slide_name(Path(TEST_INI_PATH)))
     update_slide_name(Path(TEST_INI_PATH), new_name="Uk 1 A1")
     print(get_current_slide_name(Path(TEST_INI_PATH)))
-
 
 
 if __name__ == "__main__":

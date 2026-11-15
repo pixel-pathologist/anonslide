@@ -8,7 +8,7 @@ BORDER = "#b4befe"
 FONT = "./assets/fonts/JetBrainsMonoNLNerdFontPropo-Regular.ttf"
 
 
-def  make_image_with_info(width: int, height:int, info:dict[str,str]) -> Image.Image:
+def make_image_with_info(width: int, height: int, info: dict[str, str]) -> Image.Image:
     """
     Takes in width, height and a dict with the necessary information
     Returns a PIL image of the provided size with the information from the dict
@@ -17,24 +17,37 @@ def  make_image_with_info(width: int, height:int, info:dict[str,str]) -> Image.I
     info_rows = []
 
     for index, (key, value) in enumerate(info.items()):
-        line = Row(
-                Text(f"{f"{key}:"}").font_size(70).color(TITLE),
-                Text(f"{value}").font_size(70).color(TEXT).align_self("start")
-                ).size(width=width * 0.8).align_self("center").justify_content("space-between")
+        line = (
+            Row(
+                Text(f"{f'{key}:'}").font_size(70).color(TITLE),
+                Text(f"{value}").font_size(70).color(TEXT).align_self("start"),
+            )
+            .size(width=width * 0.8)
+            .align_self("center")
+            .justify_content("space-between")
+        )
         info_rows.append(line)
 
-
-    label = Column(*info_rows).background_color(BACKGROUND).justify_content("space-evenly").padding(40).size(width=width, height= height).border(10, BORDER).border_radius("2%").overflow("hidden")
+    label = (
+        Column(*info_rows)
+        .background_color(BACKGROUND)
+        .justify_content("space-evenly")
+        .padding(40)
+        .size(width=width, height=height)
+        .border(10, BORDER)
+        .border_radius("2%")
+        .overflow("hidden")
+    )
     return Canvas().font_family(FONT).render(label).to_pillow()
+
 
 def main():
     info = {
-            "Number": "UK_1",
-            "Block": "TA",
-            "Stain": "CD3",
-            # "Other": "This image is to test if the string can be super duper long and still not cause the image to overflow the boundaries of the set wwidth and size"
-            # "Other2": "Thisisalinethatisalltogetherandthereforeitcannotbewrappedorbrokenintosmallerwords"
-
+        "Number": "UK_1",
+        "Block": "TA",
+        "Stain": "CD3",
+        # "Other": "This image is to test if the string can be super duper long and still not cause the image to overflow the boundaries of the set wwidth and size"
+        # "Other2": "Thisisalinethatisalltogetherandthereforeitcannotbewrappedorbrokenintosmallerwords"
     }
 
     width, height = 1258, 1024

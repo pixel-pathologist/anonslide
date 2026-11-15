@@ -33,6 +33,7 @@ _JPEG_MAGIC = b"\xff\xd8"
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 _INT32 = struct.Struct("<i")
 
+
 class MiraxLabelPatcher:
     """Writes a new image blob into a slide's data files.
 
@@ -43,13 +44,12 @@ class MiraxLabelPatcher:
     kind defaults to "label" but macro" or "thumbnail" also work.
     """
 
-    def __init__(self, slide: MiraxSlideParser, kind:str = "label") -> None:
+    def __init__(self, slide: MiraxSlideParser, kind: str = "label") -> None:
         self._slide = slide
         self._kind = kind
 
-
     # Main strategy (1) - Overwrite in place -------------------------------
-    
+
     def patch_inplace(self, image_bytes: bytes) -> None:
         """
         Overwrite the existing image blob with the provided image blob.
@@ -68,9 +68,11 @@ class MiraxLabelPatcher:
             dat_file.seek(info.offset)
             dat_file.write(padded_image)
             self._flush(dat_file)
-        #No need to update the index.dat as the file size and blob location is the same
+        # No need to update the index.dat as the file size and blob location is the same
 
-    def patch_append_repoint(self, image_bytes: bytes, wipe_original: bool = True) -> None:
+    def patch_append_repoint(
+        self, image_bytes: bytes, wipe_original: bool = True
+    ) -> None:
         """Append the blob at the end of the data file and repoint.
 
         Works for any size.  With wipe_original=True the old blob's
@@ -80,7 +82,7 @@ class MiraxLabelPatcher:
         info = self._resolve()
         self._validate(image_bytes, info)
 
-        #Find the end of the file and append the image bytes to it
+        # Find the end of the file and append the image bytes to it
         append_offset = info.dat_path.stat().st_size
         with open(info.dat_path, "r+b") as dat_file:
             dat_file.seek(0, os.SEEK_END)
@@ -95,7 +97,7 @@ class MiraxLabelPatcher:
                 dat_file.write(b"\x00" * info.length)
                 self._flush(dat_file)
 
-    # -- helper functions ------------------------------------------------------     
+    # -- helper functions ------------------------------------------------------
 
     def _resolve(self) -> MiraxAssociatedImage:
         info = self._slide.get_associated_image(self._kind)
@@ -105,9 +107,10 @@ class MiraxLabelPatcher:
             )
 
         return info
-    
-    def _repoint_record(self, info: MiraxAssociatedImage, position: int, size: int) -> None:
 
+    def _repoint_record(
+        self, info: MiraxAssociatedImage, position: int, size: int
+    ) -> None:
         """Rewrite position/size of the record inside Index.dat.
 
         Index.dat is opened with its own 'r+b' handle here; MiraxSlide's
@@ -115,7 +118,7 @@ class MiraxLabelPatcher:
         fresh MiraxSlide should be used to verify the result.
         """
         if position > 0x7FFFFFFF or size > 0x7FFFFFFF:
-        # greater than 32 bit size limit
+            # greater than 32 bit size limit
             raise ValueError("Position/size exceeded the 32-bit record limit")
 
         with open(self._slide.index_path, "r+b") as index_file:
@@ -126,7 +129,7 @@ class MiraxLabelPatcher:
             self._flush(index_file)
 
     @staticmethod
-    def _validate(image_bytes:bytes, info: MiraxAssociatedImage) -> None:
+    def _validate(image_bytes: bytes, info: MiraxAssociatedImage) -> None:
         """
         Check that the blob starts with the correct magic bytes of its format
         """

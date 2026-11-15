@@ -38,9 +38,9 @@ _ASSOCIATED_LEVELS: dict[str, str] = {
     "label": "ScanDataLayer_SlideBarcode",
     "macro": "ScanDataLayer_SlideThumbnail",
     "thumbnail": "ScanDataLayer_SlidePreview",
-} 
+}
 
-_FORMAT_KEYS: dict[str,str] = {
+_FORMAT_KEYS: dict[str, str] = {
     "label": "BARCODE_IMAGE_TYPE",
     "macro": "THUMBNAIL_IMAGE_TYPE",
     "thumbnail": "PREVIEW_IMAGE_TYPE",
@@ -53,6 +53,7 @@ _FORMAT_KEYS: dict[str,str] = {
 _EMPTY_RECORD_MAGIC = 0x302E3130
 _INT32 = struct.Struct("<i")
 
+
 # Exception class
 class MiraxParseError(Exception):
     """
@@ -61,15 +62,16 @@ class MiraxParseError(Exception):
 
 
 class MiraxSlideParser:
-    """ 
+    """
     Read-only parser targeting the associated images in a mirax slide
     Use it as a context manager to safely close the Index.dat file once done:
-    
+
         with MiraxSlide(mirax_slide) as slide:
             info = slide.get_associated_image("label")
             blob = slide.read_image_bytes("label")
-    
+
     """
+
     def __init__(self, slide: MiraxSlideModel) -> None:
         self._mrxs_path = slide.file_path
         self._slide_dir = slide.sub_dir_path
@@ -78,18 +80,14 @@ class MiraxSlideParser:
         self._datafiles = self._parse_datafile_list()
         self._level_offsets, self._formats = self._parse_associated_levels()
 
-        self._index_path = self._slide_dir / self._get(
-            "HIERARCHICAL", "INDEXFILE"
-        )
+        self._index_path = self._slide_dir / self._get("HIERARCHICAL", "INDEXFILE")
 
-        #Open the Index.dat file - close when close is called on the instance
+        # Open the Index.dat file - close when close is called on the instance
         self._index = open(self._index_path, "rb")
 
         # Index.dat starts with a version string and a copy of the slide id
         # After these two is a table of record pointers
-        slide_id = self._get(
-            "GENERAL", "SLIDE_ID"
-        )
+        slide_id = self._get("GENERAL", "SLIDE_ID")
         index_version = self._index.read(5)
         index_id = self._index.read(len(slide_id))
         self.index_version: str = index_version.decode("ascii", "replace")
@@ -113,7 +111,7 @@ class MiraxSlideParser:
     def __exit__(self, exc_type, exc_value, traceback) -> None:
         self.close()
 
-    def get_associated_image(self, kind:str) -> MiraxAssociatedImage | None:
+    def get_associated_image(self, kind: str) -> MiraxAssociatedImage | None:
         """
         Parse and resolve the requested associated image as an AssociatedImage
         If not, return None if the associated image does not exist
@@ -135,9 +133,7 @@ class MiraxSlideParser:
         """Return the raw image bytes of the image e.g in JPEG"""
         image_info: MiraxAssociatedImage | None = self.get_associated_image(kind)
         if image_info == None:
-            raise MiraxParseError(
-                f"This slide does not have {kind!r} associated image"
-            )
+            raise MiraxParseError(f"This slide does not have {kind!r} associated image")
 
         with open(image_info.dat_path, "rb") as dat_file:
             dat_file.seek(image_info.offset)
@@ -150,14 +146,14 @@ class MiraxSlideParser:
                 ": the image/datafile may be corrupted or tampered with"
             )
         return blob
-        
+
     # -- parsing helpers ----------------------------------------------------
 
     @staticmethod
     def _parse_slidedat(slidedat_path: Path) -> RawConfigParser:
         dat = RawConfigParser()
         try:
-            #use utf-8-sig to strip the byte order mark written by the scanner
+            # use utf-8-sig to strip the byte order mark written by the scanner
             with open(slidedat_path, encoding="utf-8-sig") as ini_file:
                 dat.read_file(ini_file)
         except (OSError, ConfigError) as err:
@@ -166,15 +162,17 @@ class MiraxSlideParser:
             ) from err
         return dat
 
-    def _get(self, section:str, option:str) -> str:
+    def _get(self, section: str, option: str) -> str:
         """
         From the Slidedat.ini file, use the RawConfigParser to get
         section -> [SECTION] and option -> OPTION = ...
         """
         try:
-            return self._dat.get(section,option)
+            return self._dat.get(section, option)
         except ConfigError as err:
-            raise MiraxParseError(f"Slidedat.ini is missing [{section}] {option}") from err
+            raise MiraxParseError(
+                f"Slidedat.ini is missing [{section}] {option}"
+            ) from err
 
     def _parse_datafile_list(self) -> list[Path]:
         """
@@ -184,7 +182,8 @@ class MiraxSlideParser:
         """
         file_count = self._dat.getint("DATAFILE", "FILE_COUNT")
         return [
-            self._slide_dir / self._get("DATAFILE", f"FILE_{i}") for i in range(file_count)
+            self._slide_dir / self._get("DATAFILE", f"FILE_{i}")
+            for i in range(file_count)
         ]
 
     def _parse_associated_levels(self) -> tuple[dict[str, int], dict[str, str]]:
@@ -197,14 +196,12 @@ class MiraxSlideParser:
         """
 
         level_offsets: dict[str, int] = {}
-        formats: dict[str,str] = {}
+        formats: dict[str, str] = {}
 
         layer_count = self._dat.getint("HIERARCHICAL", "NONHIER_COUNT")
         record_index = 0
         for layer_id in range(layer_count):
-            level_count = self._dat.getint(
-                "HIERARCHICAL", f"NONHIER_{layer_id}_COUNT"
-            )
+            level_count = self._dat.getint("HIERARCHICAL", f"NONHIER_{layer_id}_COUNT")
             for level_id in range(level_count):
                 level_name = self._get(
                     "HIERARCHICAL", f"NONHIER_{layer_id}_VAL_{level_id}"
@@ -228,12 +225,12 @@ class MiraxSlideParser:
         """
         buf = self._index.read(4)
         if len(buf) != 4:
-            raise MiraxParseError(
-                f"Unexpected end of {self._index_path.name}"
-            )
+            raise MiraxParseError(f"Unexpected end of {self._index_path.name}")
         return _INT32.unpack(buf)[0]
 
-    def _read_nonhier_record(self, kind:str, record: int) -> MiraxAssociatedImage | None:
+    def _read_nonhier_record(
+        self, kind: str, record: int
+    ) -> MiraxAssociatedImage | None:
         """Follow the Index.dat pointers for one record.
 
         The chain looks like:
@@ -247,11 +244,11 @@ class MiraxSlideParser:
         the position and size fields so the patcher can rewrite them.
 
         The index file starts with a five-character ASCII version string, followed by the SLIDE_ID from the slidedat file. The rest of the file consists of 32-bit little-endian integers (unaligned), which can be data values or pointers to byte offsets within the index file.
-        The first two integers point to offset tables for the hierarchical and nonhierarchical roots, respectively. These tables contain one record for each VAL in the HIERARCHICAL slidedat section. 
+        The first two integers point to offset tables for the hierarchical and nonhierarchical roots, respectively. These tables contain one record for each VAL in the HIERARCHICAL slidedat section.
         For example, the record for NONHIER_1_VAL_2 would be stored at nonhier_root + 4 * (NONHIER_0_COUNT + 2).
         Each record is a pointer to a linked list of data pages. The first two values in a data page are the number of data items in the page and a pointer to the next page. The first page always has 0 data items, and the last page has a 0 next pointer.
         """
-            
+
         self._index.seek(self._nonhier_root)
         table_base = self._read_int32()
 
@@ -265,20 +262,17 @@ class MiraxSlideParser:
             return None
         if pagesize != 0:
             raise MiraxParseError(
-                f"Unexpected record layout for {kind!r}"
-                    f"(pagesize = {pagesize:#x})"
+                f"Unexpected record layout for {kind!r}(pagesize = {pagesize:#x})"
             )
         page = self._read_int32()
 
         self._index.seek(page)
         prologue = [self._read_int32() for _ in range(4)]
         if prologue[0] != 1:
-            MiraxParseError(
-                f"Unexpected record prologue for {kind!r}: {prologue}"
-            )
-        position = self._read_int32()   #at page + 16
-        size = self._read_int32()       #at page + 20
-        fileno = self._read_int32()     #at page + 24
+            MiraxParseError(f"Unexpected record prologue for {kind!r}: {prologue}")
+        position = self._read_int32()  # at page + 16
+        size = self._read_int32()  # at page + 20
+        fileno = self._read_int32()  # at page + 24
         if fileno < 0 or fileno >= len(self._datafiles):
             raise MiraxParseError(
                 f"Record for {kind!r} points at data file #{fileno}, but only {len(self._datafiles)} files are declared"
@@ -294,5 +288,3 @@ class MiraxSlideParser:
             index_pos_addr=page + 16,
             index_size_addr=page + 20,
         )
-
-

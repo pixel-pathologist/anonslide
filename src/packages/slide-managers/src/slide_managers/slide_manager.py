@@ -1,12 +1,39 @@
 from abc import ABC, abstractmethod
 
+#TODO: Implement the factory method to route the instantiation to the correct slide manager
 
 class SlideManager(ABC):
     @abstractmethod
-    def __init__(self, **info) -> None: ...
+    def __init__(self, **info) -> None: 
+        """
+        **info typically will expect two base arguments:
+        path: string to the file path
+        format: format of the file
+        """
+        ...
 
     @abstractmethod
     def slide_info(self) -> None: ...
 
     @abstractmethod
-    def anonymize(self, info: dict[str, str]) -> None: ...
+    def anonymize(self, new_slide_name:str, info: dict[str, str]) -> None:
+        """
+        Takes in a dictionary of [str, str] pairs.
+        This dictionary will be used to construct the slide label.
+        The order of key, value pairs in the dictionary is reflected top-down in the created 
+        label. 
+        It is probably best to limit the amount of information provided in this dictionary to a maximum of four items.
+        An example dict may look like this:
+        {
+            "case"  : "Case_1"
+            "block" : "A1"
+            "stain" : "H&E"
+        }
+
+        Capitalisation will be handled automatically.
+        If you pass in a blank dictionary, the output label patched into the slide will also be blank.
+
+
+
+        """
+        ...

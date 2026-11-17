@@ -1,6 +1,8 @@
 from pictex import Canvas, Column, Row, Text
 from PIL import Image
 
+#TODO: Add options to change label color and possibly formatting in future
+
 BACKGROUND = "#181825"
 TEXT = "#cdd6f4"
 TITLE = "#89b4fa"

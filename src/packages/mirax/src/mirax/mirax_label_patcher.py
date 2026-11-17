@@ -14,8 +14,7 @@ patch_append_repoint
     Writes the new blob at the very end of the data file, then rewrites
     the "position" and "size" fields of the record inside Index.dat so
     every reader (OpenSlide, QuPath, the scanner software) now looks at
-    the new location.  There is no size limit.  Because the original
-    label bytes would otherwise remain on disk (recoverable -- bad for
+    the new location.  There is no size limit.  Because the original label bytes would otherwise remain on disk (recoverable -- bad for
     anonymisation), the old region is zeroed by default
     (wipe_original=True).
 

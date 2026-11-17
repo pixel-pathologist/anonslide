@@ -1,9 +1,8 @@
-import configparser
 from io import BytesIO
 from pathlib import Path
 
 from labels import make_image_with_info
-from mirax import MiraxLabelPatcher, MiraxSlideModel, MiraxSlideParser
+from mirax import MiraxLabelPatcher, MiraxSlideModel, MiraxSlideParser, mirax_renamer
 from mirax.mirax_parser import MiraxParseError
 from PIL import Image
 from pydantic import ValidationError
@@ -38,10 +37,19 @@ class MiraxSlideManager(SlideManager):
             print(f"{err}")
 
     def slide_info(self) -> None:
+    #TODO: Implement a complete slide info function that returns useful information
         print(self.model.slide_name)
 
-    def anonymize(self, info: dict[str, str]) -> None:
-        self._replace_label_with_new_label(info=info)
+    def anonymize(self, new_slide_name:str, label_info: dict[str, str]) -> None:
+        """Implementation of the anonymize function for MIRAX(.mrxs) files
+
+        Args:
+            new_slide_name: new file name of the mrxs slide
+            label_info: a dictionary of [str, str] containing key value pairs for creation of the slide label
+        """
+
+        self._replace_label_with_new_label(info=label_info)
+        self._rename_files(new_slide_name)
 
     def _replace_label_with_new_label(self, info: dict[str, str]) -> None:
         """
@@ -54,12 +62,13 @@ class MiraxSlideManager(SlideManager):
         with MiraxSlideParser(self.model) as parser:
             try:
                 current_assoc_image = parser.get_associated_image(image_kind)
-                print(
-                    f"Found existing associated image of type {image_kind} "
-                    f"located in file: {current_assoc_image.dat_path} "
-                    f"of format {current_assoc_image.image_format}"
-                    f"with offset: {current_assoc_image.offset} and length: {current_assoc_image.length}"
-                )
+                if current_assoc_image is not None:
+                    print(
+                        f"Found existing associated image of type {image_kind} "
+                        f"located in file: {current_assoc_image.dat_path} "
+                        f"of format {current_assoc_image.image_format}"
+                        f"with offset: {current_assoc_image.offset} and length: {current_assoc_image.length}"
+                    )
             except MiraxParseError as parse_err:
                 print(f"{parse_err}")
 
@@ -103,8 +112,8 @@ class MiraxSlideManager(SlideManager):
         """
 
     def _rename_slide_name_in_slidedat(self, new_name: str) -> None:
-        from configparser import RawConfigParser
         from configparser import Error as ConfigError
+        from configparser import RawConfigParser
 
         dat = RawConfigParser()
         try:
@@ -121,6 +130,17 @@ class MiraxSlideManager(SlideManager):
             ) from err
 
         ## Incomplete = get MissingSectionHeader
+
+    def _rename_files(self, new_name:str) -> None:
+        """
+        String sanitisation of new_name is best handled by the underlying rename_mrxs_files function
+        This may be a better approach than handling sanitisation at a higher level because 
+        it probably will help with ensuring that sanitisation is handled at time of renaming as different
+        file formats may have differing requirements for how and where the name string should be inserted.
+        """
+        new_name_model = mirax_renamer.rename_mrxs_files(self.model, new_name)
+        if new_name_model is not None:
+            self.model: MiraxSlideModel = new_name_model
 
 
 def main():

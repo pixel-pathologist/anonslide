@@ -11,7 +11,7 @@ info = {
 
 WIDTH, HEIGHT = 1258, 1024
 
-
+# Check that created label is of the specified width and height despite having long words
 def test_make_label_with_info():
     image = make_image_with_info(width=WIDTH, height=HEIGHT, info=info)
     assert image.size == (WIDTH, HEIGHT)

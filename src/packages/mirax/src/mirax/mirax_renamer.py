@@ -1,12 +1,30 @@
 from pathlib import Path
 
 from pydantic import FilePath
+
 from .mirax_slide_model import MiraxSlideModel
 
+# Handles renaming the .mrxs file and associated files of a MIRAX WSI
+# Typically this should take place after the slide label has been anonymised
+
 def rename_mrxs_files(slide:MiraxSlideModel, new_name:str) -> MiraxSlideModel | None:
-    """
+    """Renames the core components of the MIRAX slide:
+        - .mrxs file
+        - subdirectory containing .dat files and slidedat.ini file
+        - .xml file if present
+
+    Args:
+        slide:The slide model containing file info for this mirax slide
+        new_name: The new file name stem for the slide. 
+                  Do not pass in a file extension.
+                  Example: "anonymised_case_HE"
+
+    Returns:
+        A new MiraxSlideModel object which contains the same slide but with the new name (renamed)
+
     Take in a miraxslide, rename the associated files and return a new MiraxSlideModel
     """
+
     #Check that the new files don't already exist
     if already_exists_files(slide.parent_dir_path, new_name, slide.xml_exists):
         print("One or more of the files already exist with the new name provided")
@@ -75,5 +93,4 @@ if __name__ == "__main__":
     main()
 
 
-#TODO write tests
-#TODO integrate with MiraxSlideManager
+#TODO: write tests

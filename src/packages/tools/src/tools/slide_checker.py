@@ -1,6 +1,7 @@
+from pathlib import Path
+
 from openslide import OpenSlide
 from pydantic import BaseModel
-from pathlib import Path
 
 
 class SlideChecker:
@@ -22,7 +23,7 @@ class SlideChecker:
     def check_format(self) -> str | None:
         return OpenSlide.detect_format(self.path)
 
-    def check_format_supported(self) -> Bool:
+    def check_format_supported(self) -> bool:
         """
         Checks if the slide format is supported by anonslide from the initialised slide path
         Args:

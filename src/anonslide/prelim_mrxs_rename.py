@@ -11,10 +11,10 @@ def anonymize_slide(slide_path:Path, new_slide_name:str, label_info:dict[str,str
     print(f"The slide has been anonymized and is now called {slide_manager.model.slide_name}")
 
 def main():
-    slide_path = Path("/home/nikhil/Projects/anonslide/WSI/1 (Copy 2)/UK_1_A1.mrxs")
-    new_name = "UK_2_A1"
+    slide_path = Path("/home/nikhil/Projects/anonslide/WSI/CMU-2/CMU-2.mrxs")
+    new_name = "UK_4_A1"
     label_info: dict[str,str] = {
-        "Case": "UK_2",
+        "Case": "UK_4",
         "Block": "A1",
         "Stain": "H&E"
     }

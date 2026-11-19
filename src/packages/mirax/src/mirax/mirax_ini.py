@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .mirax_slide_model import MiraxSlideModel
 
-TEST_INI_PATH = "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1/Slidedat.ini"
+TEST_INI_PATH = "/home/nikhil/Projects/anonslide/WSI/1 (Copy 2)/UK_2_A1/Slidedat.ini"
 
 
 def get_current_slide_name(path: Path) -> str:
@@ -36,8 +36,8 @@ def update_slide_name(path: Path, new_name: str) -> None:
 
 def main():
     print(get_current_slide_name(Path(TEST_INI_PATH)))
-    update_slide_name(Path(TEST_INI_PATH), new_name="Uk 1 A1")
-    print(get_current_slide_name(Path(TEST_INI_PATH)))
+    # update_slide_name(Path(TEST_INI_PATH), new_name="Uk 1 A1")
+    # print(get_current_slide_name(Path(TEST_INI_PATH)))
 
 
 if __name__ == "__main__":

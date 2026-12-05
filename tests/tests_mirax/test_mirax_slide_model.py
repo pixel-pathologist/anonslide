@@ -1,34 +1,32 @@
-from pathlib import Path, PosixPath
+from __future__ import annotations
 
-from mirax.mirax_slide_model import MiraxSlideModel
+import os
+from pathlib import Path
 
-slide_path = "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1.mrxs"
+import pytest
 
-non_slide_path = "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1.xml"
+from anonslide.formats.mirax.mirax_slide_model import MiraxSlideModel
+
+_SLIDE_PATH = os.environ.get("ANONSLIDE_TEST_MRXS")
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        not _SLIDE_PATH, reason="set ANONSLIDE_TEST_MRXS to run MIRAX integration tests"
+    ),
+]
 
 
-def test_load_slide_model_from_mrxs_file():
-    """
-    Test if the model loads and validates this as a mirax file (pass OpenSlide check)
-    """
-    model = MiraxSlideModel(file_path=Path(slide_path), vendor="MIRAX")
+def test_mirax_model_resolves_bundle_paths() -> None:
+    path = Path(_SLIDE_PATH)
 
-    assert model.model_dump() == {
-        "file_path": PosixPath("/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1.mrxs"),
-        "vendor": "MIRAX",
-        "format": "mirax",
-        "suffix": ".mrxs",
-        "slide_name": "T164-10 A1",
-        "parent_dir_path": PosixPath("/home/nikhil/Projects/anonslide/WSI/1"),
-        "sub_dir_path": PosixPath("/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1"),
-        "index_dat_path": PosixPath(
-            "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1/Index.dat"
-        ),
-        "slidedat_ini_path": PosixPath(
-            "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1/Slidedat.ini"
-        ),
-        "xml_exists": True,
-        "xml_file_path": PosixPath(
-            "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1.xml"
-        ),
-    }
+    model = MiraxSlideModel(file_path=path, vendor="MIRAX")
+
+    assert model.file_path == path
+    assert model.format == "mirax"
+    assert model.suffix == ".mrxs"
+    assert model.slide_name == path.stem
+    assert model.parent_dir_path == path.parent
+    assert model.sub_dir_path == path.parent / path.stem
+    assert model.index_dat_path == model.sub_dir_path / "Index.dat"
+    assert model.slidedat_ini_path == model.sub_dir_path / "Slidedat.ini"
+    assert model.xml_exists == path.with_suffix(".xml").exists()

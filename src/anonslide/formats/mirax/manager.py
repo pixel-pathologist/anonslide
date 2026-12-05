@@ -1,172 +1,193 @@
+"""High-level MIRAX slide pseudonymization workflow."""
+
+from __future__ import annotations
+
 from io import BytesIO
 from pathlib import Path
 
+from openslide import OpenSlide, OpenSlideError
 from PIL import Image
 from pydantic import ValidationError
 
-from anonslide.labels import make_image_with_info
+from anonslide.exceptions import SlideProcessingError, SlideValidationError
+from anonslide.labels import LabelStyle, make_image_with_info
 from anonslide.managers.slide_manager import SlideManager
 
 from . import mirax_ini, mirax_renamer
+from .mirax_composite import create_sanitized_composite
 from .mirax_label_patcher import MiraxLabelPatcher
-from .mirax_parser import MiraxParseError, MiraxSlideParser
-from .mirax_slide_model import MiraxSlideModel
+from .mirax_parser import MiraxSlideParser
+from .mirax_slide_model import MiraxCompositeImage, MiraxSlideModel
+from .transaction import MiraxMutationTransaction
 
 
 class MiraxSlideManager(SlideManager):
+    """Destructively pseudonymize a MIRAX bundle with rollback backups."""
 
     slide_format = "mrxs"
     aliases = ("mirax",)
 
-    def __init__(self, **info) -> None:
-        if "path" in info:
-            self.path = info["path"]
-        if "format" in info and info["format"] == self.slide_format:
-            self.load_slide(self.path)
-
-    def load_slide(self, path: Path) -> None:
-        """
-        Use this to initialise the slide model object for this format type
-        load function.
-        Args:
-            self (Any): Description of self.
-            path (Path): Path object containing path to slide
-        Returns:
-            None
-        """
+    def __init__(self, path: Path) -> None:
+        self.path = Path(path)
+        self.warnings: list[str] = []
+        if self.path.suffix.lower() != ".mrxs":
+            raise SlideValidationError("MIRAX slides must have a .mrxs filename")
         try:
-            self.model = MiraxSlideModel(file_path=path, vendor="MIRAX")
-        except ValidationError as err:
-            print(f"{err}")
-        except ValueError as err:
-            print(f"{err}")
+            self.model = MiraxSlideModel(file_path=self.path, vendor="MIRAX")
+            if self.model.format != "mirax":
+                raise SlideValidationError(
+                    f"OpenSlide did not detect MIRAX: {self.path}"
+                )
+        except (ValidationError, ValueError, OSError) as error:
+            raise SlideValidationError(
+                f"Could not load MIRAX slide: {self.path}"
+            ) from error
 
-    def slide_info(self) -> None:
-    #TODO: Implement a complete slide info function that returns useful information
-        print(self.model.slide_name)
+    def slide_info(self) -> MiraxSlideModel:
+        """Return the current validated model without printing identifiers."""
+        return self.model
 
-    def anonymize(self, new_slide_name:str, label_info: dict[str, str]) -> None:
-        """Implementation of the anonymize function for MIRAX(.mrxs) files
+    def anonymize(
+        self,
+        new_slide_name: str,
+        label_info: dict[str, str],
+        *,
+        label_style: LabelStyle | None = None,
+    ) -> MiraxSlideModel:
+        """Pseudonymize this slide in place and return its renamed model."""
+        self.warnings = []
+        mirax_renamer.preflight_rename(self.model, new_slide_name)
+        if not isinstance(label_info, dict) or not all(
+            isinstance(key, str) and isinstance(value, str)
+            for key, value in label_info.items()
+        ):
+            raise TypeError("label_info must be a dictionary of string keys and values")
+        if label_style is None:
+            label_style = LabelStyle()
+        elif not isinstance(label_style, LabelStyle):
+            raise TypeError("label_style must be a LabelStyle or None")
 
-        Args:
-            new_slide_name: new file name of the mrxs slide
-            label_info: a dictionary of [str, str] containing key value pairs for creation of the slide label
-        """
+        with MiraxMutationTransaction(self.model.parent_dir_path) as transaction:
+            with MiraxSlideParser(self.model) as parser:
+                candidates, append_required = self._prepare_image_replacements(
+                    parser, label_info, label_style
+                )
 
-        self._replace_label_with_new_label(info=label_info)
-        self._rename_slide_name_in_slidedat(new_slide_name)
-        self._rename_files(new_slide_name)
+                for kind in candidates:
+                    transaction.backup_file(parser.get_associated_image(kind).dat_path)
+                transaction.backup_file(parser.index_path)
+                transaction.backup_file(self.model.slidedat_ini_path)
+                xml_path = self.model.xml_file_path
+                if xml_path is not None:
+                    transaction.backup_file(xml_path)
 
-    def _replace_label_with_new_label(self, info: dict[str, str]) -> None:
-        """
-        Private function to open the parser as a context manager,
-        get the associated image asked for,
-        get the image blob and create a new image with matching dimensions,
-        replace the associated image
-        """
-        image_kind = "label"
-        with MiraxSlideParser(self.model) as parser:
-            try:
-                current_assoc_image = parser.get_associated_image(image_kind)
-                if current_assoc_image is not None:
-                    print(
-                        f"Found existing associated image of type {image_kind} "
-                        f"located in file: {current_assoc_image.dat_path} "
-                        f"of format {current_assoc_image.image_format}"
-                        f"with offset: {current_assoc_image.offset} and length: {current_assoc_image.length}"
-                    )
-            except MiraxParseError as parse_err:
-                print(f"{parse_err}")
+                for kind, image_bytes in candidates.items():
+                    patcher = MiraxLabelPatcher(parser, kind)
+                    if append_required[kind]:
+                        patcher.patch_append_repoint(image_bytes, wipe_original=True)
+                    else:
+                        patcher.patch_inplace(image_bytes)
 
-            blob: bytes = parser.read_image_bytes("label")
-            new_image_blob: bytes = self._get_new_label_image(
-                current_blob=blob, info=info
+            mirax_ini.update_slide_name(self.model.slidedat_ini_path, new_slide_name)
+            expected_name = mirax_ini.sanitise(new_slide_name)
+            if (
+                mirax_ini.get_current_slide_name(self.model.slidedat_ini_path)
+                != expected_name
+            ):
+                raise SlideProcessingError(
+                    "Could not verify the updated MIRAX SLIDE_NAME"
+                )
+
+            self._verify_patched_images(candidates)
+            self._verify_openslide()
+
+            if xml_path is not None:
+                xml_path.unlink()
+            self.model = mirax_renamer.rename_mrxs_files(self.model, new_slide_name)
+
+        return self.model
+
+    def _prepare_image_replacements(
+        self,
+        parser: MiraxSlideParser,
+        label_info: dict[str, str],
+        label_style: LabelStyle,
+    ) -> tuple[dict[str, bytes], dict[str, bool]]:
+        """Render and validate every candidate before the first slide write."""
+        candidates: dict[str, bytes] = {}
+        append_required: dict[str, bool] = {}
+
+        label_record = parser.get_associated_image("label")
+        if label_record is not None:
+            current_blob = parser.read_image_bytes("label")
+            with Image.open(BytesIO(current_blob)) as current_image:
+                current_image.load()
+                image_format = current_image.format
+                width, height = current_image.size
+            replacement = make_image_with_info(
+                width=width,
+                height=height,
+                info=label_info,
+                style=label_style,
             )
+            candidates["label"] = self._encode_image(replacement, image_format)
+        else:
+            self.warnings.append("No standalone MIRAX label record was present")
 
-            patcher: MiraxLabelPatcher = MiraxLabelPatcher(parser, "label")
-            patcher.patch_inplace(new_image_blob)
+        composite_record = parser.get_associated_image("composite")
+        if isinstance(composite_record, MiraxCompositeImage):
+            region = composite_record.barcode_region
+            replacement = make_image_with_info(
+                width=region.width,
+                height=region.height,
+                info=label_info,
+                style=label_style,
+            )
+            candidates["composite"] = create_sanitized_composite(parser, replacement)
+        elif composite_record is not None:
+            raise SlideProcessingError("MIRAX composite barcode metadata is incomplete")
+        else:
+            self.warnings.append("No MIRAX whole-slide composite record was present")
 
-    def _get_new_label_image(self, current_blob: bytes, info: dict[str, str]) -> bytes:
-        """
-        Get the blob of the current image,
-        Use that to create a PIL image and calculate the required dimensions
-        Create a new image
-        Save the new image into a bytes array and return the blob
-        """
-        #TODO: Ensure created image is of the same format as initial image
-        current_image = Image.open(BytesIO(current_blob))
-        print(f"The current image format is {current_image.format}")
-        width = current_image.width
-        height = current_image.height
-        new_image: Image.Image = make_image_with_info(
-            width=width, height=height, info=info
-        ).convert("RGB")
+        for kind, image_bytes in candidates.items():
+            patcher = MiraxLabelPatcher(parser, kind)
+            append_required[kind] = patcher.validate_replacement(
+                image_bytes, allow_append=True
+            )
+        return candidates, append_required
 
-        image_buffer: BytesIO = BytesIO()
-        new_image.save(image_buffer, format="JPEG", quality=85)
-        new_blob = image_buffer.getvalue()
-        return new_blob
+    @staticmethod
+    def _encode_image(image: Image.Image, image_format: str | None) -> bytes:
+        """Encode a replacement using the source associated-image format."""
+        if image_format not in {"JPEG", "PNG"}:
+            raise SlideProcessingError(
+                f"Unsupported standalone label image format: {image_format!r}"
+            )
+        output = BytesIO()
+        rgb_image = image.convert("RGB")
+        if image_format == "JPEG":
+            rgb_image.save(output, format="JPEG", quality=85, optimize=True)
+        else:
+            rgb_image.save(output, format="PNG", optimize=True)
+        return output.getvalue()
 
-    # Refer to miraxrenamer.py from old lib
+    def _verify_patched_images(self, candidates: dict[str, bytes]) -> None:
+        """Re-resolve each record and verify the candidate bytes were written."""
+        with MiraxSlideParser(self.model) as parser:
+            for kind, expected in candidates.items():
+                actual = parser.read_image_bytes(kind)
+                if not actual.startswith(expected):
+                    raise SlideProcessingError(
+                        f"Could not verify the patched MIRAX {kind} image"
+                    )
 
-    def _check_associated_files(self) -> None:
-        """
-        checks for the associated files for the mirax slide
-        Args:
-            self (Any): Description of self.
-        Returns:
-            None
-        """
-
-    def _rename_slide_name_in_slidedat(self, new_name: str) -> None:
-        # from configparser import Error as ConfigError
-        # from configparser import RawConfigParser
-        #
-        # dat = RawConfigParser()
-        # try:
-        #     # use utf-8-sig to strip the byte order mark written by the scanner
-        #     with open(
-        #         self.model.slidedat_ini_path, mode="r+", encoding="utf-8-sig"
-        #     ) as ini_file:
-        #         dat.read_file(ini_file)
-        #         dat.set("GENERAL", "SLIDE_NAME", new_name)
-        #         dat.get("GENERAL", "SLIDE_NAME")
-        # except (OSError, ConfigError) as err:
-        #     raise MiraxParseError(
-        #         f"Could not read the ini file {self.model.slidedat_ini_path}: {err}"
-        #     ) from err
-
-        ## Incomplete = get MissingSectionHeader
-        current_name = mirax_ini.get_current_slide_name(self.model.slidedat_ini_path)
-        mirax_ini.update_slide_name(self.model.slidedat_ini_path, new_name)
-        updated_name = mirax_ini.get_current_slide_name(self.model.slidedat_ini_path)
-        print(f"The slide name was updated from {current_name} to {updated_name}")
-
-    def _rename_files(self, new_name:str) -> None:
-        """
-        String sanitisation of new_name is best handled by the underlying rename_mrxs_files function
-        This may be a better approach than handling sanitisation at a higher level because 
-        it probably will help with ensuring that sanitisation is handled at time of renaming as different
-        file formats may have differing requirements for how and where the name string should be inserted.
-        """
-        new_name_model = mirax_renamer.rename_mrxs_files(self.model, new_name)
-        if new_name_model is not None:
-            self.model: MiraxSlideModel = new_name_model
-
-
-def main():
-    path: Path = Path("/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1.mrxs")
-    manager = MiraxSlideManager(path=path, format="mrxs")
-    manager.slide_info()
-
-    slide_info = {
-        "Number": "UK_1",
-        "Block": "TA",
-        "Stain": "CD3",
-    }
-    # manager.anonymize(slide_info)
-    # manager._rename_slide_name_in_slidedat("UK_1_TA")
-
-
-if __name__ == "__main__":
-    main()
+    def _verify_openslide(self) -> None:
+        """Open the mutated slide and load its associated-image mapping."""
+        try:
+            with OpenSlide(self.model.file_path) as slide:
+                _ = slide.dimensions
+                _ = slide.associated_images
+        except (OSError, ValueError, OpenSlideError) as error:
+            raise SlideProcessingError(
+                "The patched MIRAX slide could not be reopened with OpenSlide"
+            ) from error

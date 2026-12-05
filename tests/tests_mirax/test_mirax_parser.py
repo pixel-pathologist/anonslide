@@ -1,77 +1,45 @@
+from __future__ import annotations
+
+import os
 from pathlib import Path
 
 import pytest
-from anonslide.formats.mirax import MiraxAssociatedImage, MiraxSlideModel
-from anonslide.formats.mirax.mirax_parser import MiraxSlideParser
 
-slide_path = "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1.mrxs"
-non_slide_path = "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1.xml"
+from anonslide.formats.mirax import MiraxSlideModel, MiraxSlideParser
 
-
-def setup() -> MiraxSlideModel:
-    mirax_slide = MiraxSlideModel(file_path=Path(slide_path), vendor="Mirax")
-    return mirax_slide
-
-
-def test_get_associated_image_label():
-    mirax_slide = setup()
-    with MiraxSlideParser(mirax_slide) as slide:
-        label: MiraxAssociatedImage | None = slide.get_associated_image("label")
-
-    assert label.model_dump() == {
-        "kind": "label",
-        "dat_path": Path(
-            "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1/Data0024.dat"
-        ),
-        "offset": 296,
-        "length": 168572,
-        "image_format": "JPEG",
-        "index_pos_addr": 1342133,
-        "index_size_addr": 1342137,
-    }
+_SLIDE_PATH = os.environ.get("ANONSLIDE_TEST_MRXS")
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        not _SLIDE_PATH, reason="set ANONSLIDE_TEST_MRXS to run MIRAX integration tests"
+    ),
+]
 
 
-def test_get_associated_image_macro():
-    mirax_slide = setup()
-    with MiraxSlideParser(mirax_slide) as slide:
-        macro: MiraxAssociatedImage | None = slide.get_associated_image("macro")
+def test_declared_associated_images_can_be_read() -> None:
+    model = MiraxSlideModel(file_path=Path(_SLIDE_PATH), vendor="MIRAX")
 
-    assert macro.model_dump() == {
-        "kind": "macro",
-        "dat_path": Path(
-            "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1/Data0023.dat"
-        ),
-        "offset": 296,
-        "length": 504140,
-        "image_format": "JPEG",
-        "index_pos_addr": 1342097,
-        "index_size_addr": 1342101,
-    }
-
-
-def test_get_associated_image_thumbnail():
-    mirax_slide = setup()
-    with MiraxSlideParser(mirax_slide) as slide:
-        thumbnail: MiraxAssociatedImage | None = slide.get_associated_image("thumbnail")
-
-    assert thumbnail.model_dump() == {
-        "kind": "thumbnail",
-        "dat_path": Path(
-            "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1/Data0025.dat"
-        ),
-        "offset": 296,
-        "length": 62681,
-        "image_format": "JPEG",
-        "index_pos_addr": 1342169,
-        "index_size_addr": 1342173,
-    }
+    with MiraxSlideParser(model) as slide:
+        for kind in ("label", "macro", "thumbnail"):
+            image = slide.get_associated_image(kind)
+            if image is None:
+                continue
+            assert image.dat_path.is_file()
+            assert image.offset >= 0
+            assert image.length > 0
+            blob = slide.read_image_bytes(kind)
+            assert len(blob) == image.length
+            if image.image_format.upper() == "JPEG":
+                assert blob.startswith(b"\xff\xd8")
+            elif image.image_format.upper() == "PNG":
+                assert blob.startswith(b"\x89PNG\r\n\x1a\n")
 
 
-def test_get_associated_image_incorrect_kind():
-    mirax_slide = setup()
-    with MiraxSlideParser(mirax_slide) as slide:
-        with pytest.raises(ValueError) as not_assoc_image_err:
-            not_assoc_image = slide.get_associated_image("image")
-        assert "requested associated image type must be one of" in str(
-            not_assoc_image_err.value
-        )
+def test_get_associated_image_rejects_unknown_kind() -> None:
+    model = MiraxSlideModel(file_path=Path(_SLIDE_PATH), vendor="MIRAX")
+
+    with (
+        MiraxSlideParser(model) as slide,
+        pytest.raises(ValueError, match="requested associated image type"),
+    ):
+        slide.get_associated_image("image")

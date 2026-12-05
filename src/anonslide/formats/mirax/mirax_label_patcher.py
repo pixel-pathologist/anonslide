@@ -1,22 +1,20 @@
 """Replace the label (or other associated image) of a MIRAX slide.
 
-Two strategies are provided, both safe to run on a slide copy:
+Two strategies are provided. Use them within the manager's transaction or on
+an independent slide copy:
 
 patch_inplace
     Overwrites the original blob where it sits, padding the leftover
-    space with zero bytes.  JPEG viewers stop reading at the EOI marker
-    (0xFFD9), so the padding is invisible to every decoder.  The old
-    label is physically destroyed, which is what you want for
-    de-identification.  Limitation: the new image must not be longer
-    than the original blob.
+    space with zero bytes. The new image must not be longer than the original
+    blob. JPEG and PNG decoders normally ignore trailing zero padding.
 
 patch_append_repoint
     Writes the new blob at the very end of the data file, then rewrites
     the "position" and "size" fields of the record inside Index.dat so
     every reader (OpenSlide, QuPath, the scanner software) now looks at
-    the new location.  There is no size limit.  Because the original label bytes would otherwise remain on disk (recoverable -- bad for
-    anonymisation), the old region is zeroed by default
-    (wipe_original=True).
+    the new location. Position and size must fit MIRAX's signed 32-bit record
+    fields. The old logical file region is zeroed by default. This is not a
+    guarantee of secure physical erasure from storage devices or backups.
 
 After either call, open a *fresh* MiraxSlide if you want to re-read the
 metadata: the old object's Index.dat view is outdated.
@@ -24,13 +22,16 @@ metadata: the old object's Index.dat view is outdated.
 
 import os
 import struct
+from io import BytesIO
+from typing import BinaryIO
+
+from PIL import Image
 
 from .mirax_parser import MiraxSlideParser
 from .mirax_slide_model import MiraxAssociatedImage
 
-_JPEG_MAGIC = b"\xff\xd8"
-_PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 _INT32 = struct.Struct("<i")
+_MAX_INT32 = 0x7FFFFFFF
 
 
 class MiraxLabelPatcher:
@@ -40,12 +41,30 @@ class MiraxLabelPatcher:
     patcher opens the data files itself with explicit write handles and
     closes them again, so the slide object stays a read-only tool.
 
-    kind defaults to "label" but macro" or "thumbnail" also work.
+    kind defaults to "label"; "macro", "thumbnail" and "composite" also work.
     """
 
     def __init__(self, slide: MiraxSlideParser, kind: str = "label") -> None:
         self._slide = slide
         self._kind = kind
+
+    def validate_replacement(
+        self, image_bytes: bytes, *, allow_append: bool = True
+    ) -> bool:
+        """Validate a candidate without writing; return whether append is needed."""
+        info = self._resolve()
+        self._validate(image_bytes, info)
+        self._validate_record_range(info)
+        if len(image_bytes) <= info.length:
+            return False
+        if not allow_append:
+            raise ValueError(
+                "The new image is larger than the existing image; append is required"
+            )
+        self._validate_index_range(info)
+        append_offset = info.dat_path.stat().st_size
+        self._check_record_values(append_offset, len(image_bytes))
+        return True
 
     # Main strategy (1) - Overwrite in place -------------------------------
 
@@ -56,6 +75,7 @@ class MiraxLabelPatcher:
         """
         info = self._resolve()
         self._validate(image_bytes, info)
+        self._validate_record_range(info)
 
         if len(image_bytes) > info.length:
             raise ValueError(
@@ -64,9 +84,7 @@ class MiraxLabelPatcher:
 
         padded_image = image_bytes + b"\x00" * (info.length - len(image_bytes))
         with open(info.dat_path, "r+b") as dat_file:
-            dat_file.seek(info.offset)
-            dat_file.write(padded_image)
-            self._flush(dat_file)
+            self._write_at(dat_file, info.offset, padded_image)
         # No need to update the index.dat as the file size and blob location is the same
 
     def patch_append_repoint(
@@ -74,27 +92,27 @@ class MiraxLabelPatcher:
     ) -> None:
         """Append the blob at the end of the data file and repoint.
 
-        Works for any size.  With wipe_original=True the old blob's
-        bytes are zeroed afterwards, so no trace of the original image
-        remains on disk.
+        Position and size must fit the signed 32-bit record fields. With
+        wipe_original=True, the old logical file region is zeroed afterwards.
         """
         info = self._resolve()
         self._validate(image_bytes, info)
+        self._validate_record_range(info)
+        self._validate_index_range(info)
 
-        # Find the end of the file and append the image bytes to it
+        # Check every destination value before the first mutation.  In
+        # particular, a valid position and size can still overflow together.
         append_offset = info.dat_path.stat().st_size
+        self._check_record_values(append_offset, len(image_bytes))
+
         with open(info.dat_path, "r+b") as dat_file:
-            dat_file.seek(0, os.SEEK_END)
-            dat_file.write(image_bytes)
-            self._flush(dat_file)
+            self._write_at(dat_file, append_offset, image_bytes)
 
         self._repoint_record(info, append_offset, len(image_bytes))
 
         if wipe_original:
             with open(info.dat_path, "r+b") as dat_file:
-                dat_file.seek(info.offset)
-                dat_file.write(b"\x00" * info.length)
-                self._flush(dat_file)
+                self._write_at(dat_file, info.offset, b"\x00" * info.length)
 
     # -- helper functions ------------------------------------------------------
 
@@ -116,42 +134,90 @@ class MiraxLabelPatcher:
         read handle may serve cached bytes afterwards, which is why a
         fresh MiraxSlide should be used to verify the result.
         """
-        if position > 0x7FFFFFFF or size > 0x7FFFFFFF:
-            # greater than 32 bit size limit
-            raise ValueError("Position/size exceeded the 32-bit record limit")
+        self._check_record_values(position, size)
+        self._validate_index_range(info)
 
         with open(self._slide.index_path, "r+b") as index_file:
-            index_file.seek(info.index_pos_addr)
-            index_file.write(_INT32.pack(position))
-            index_file.seek(info.index_size_addr)
-            index_file.write(_INT32.pack(size))
-            self._flush(index_file)
+            self._write_at(index_file, info.index_pos_addr, _INT32.pack(position))
+            self._write_at(index_file, info.index_size_addr, _INT32.pack(size))
 
     @staticmethod
     def _validate(image_bytes: bytes, info: MiraxAssociatedImage) -> None:
-        """
-        Check that the blob starts with the correct magic bytes of its format
-        """
+        """Fully decode the candidate and check its declared image format."""
         image_format = info.image_format.upper()
-        if image_format == "JPEG":
-            ok = image_bytes.startswith(_JPEG_MAGIC)
-        elif image_format == "PNG":
-            ok = image_bytes.startswith(_PNG_MAGIC)
-        else:
+        if image_format not in {"JPEG", "PNG"}:
             raise ValueError(
                 f"This slide's associated image: {info.kind!r} "
                 f"is stored as an unsupported image format: {info.image_format!r}"
             )
 
-        if not ok:
+        try:
+            with Image.open(BytesIO(image_bytes)) as image:
+                actual_format = image.format
+                image.verify()
+            # verify() checks container integrity where supported.  A fresh
+            # decode is also required to detect truncated pixel data.
+            with Image.open(BytesIO(image_bytes)) as image:
+                image.load()
+        except (Image.DecompressionBombError, OSError, SyntaxError, ValueError) as err:
             raise ValueError(
-                "The bytes for the stored associated image do not appear to be "
-                f"valid for the {image_format} format and "
-                f"start with the byte sequence: {image_bytes[:4].hex()}"
+                f"The new {image_format} associated image is not complete and decodable"
+            ) from err
+
+        if actual_format != image_format:
+            raise ValueError(
+                f"The new associated image is {actual_format}, not the declared "
+                f"{image_format} format"
             )
 
     @staticmethod
-    def _flush(open_file) -> None:
+    def _check_record_values(position: int, size: int) -> None:
+        """Validate signed 32-bit record fields and their combined end offset."""
+        if position < 0 or size <= 0:
+            raise ValueError("Record position must be non-negative and size positive")
+        if (
+            position > _MAX_INT32
+            or size > _MAX_INT32
+            or position + size > _MAX_INT32 + 1
+        ):
+            raise ValueError(
+                "Position/size exceeded the 32-bit record limit, including its end offset"
+            )
+
+    @staticmethod
+    def _validate_record_range(info: MiraxAssociatedImage) -> None:
+        """Ensure the old record is wholly inside its data file before writing."""
+        file_size = info.dat_path.stat().st_size
+        if (
+            info.offset < 0
+            or info.length <= 0
+            or info.offset > file_size
+            or info.length > file_size - info.offset
+        ):
+            raise ValueError(
+                f"The existing {info.kind!r} record extends outside its data file"
+            )
+
+    def _validate_index_range(self, info: MiraxAssociatedImage) -> None:
+        """Ensure both Index.dat fields exist before appending a new blob."""
+        index_size = self._slide.index_path.stat().st_size
+        for address in (info.index_pos_addr, info.index_size_addr):
+            if address < 0 or address + _INT32.size > index_size:
+                raise ValueError(
+                    f"The existing {info.kind!r} record has an invalid Index.dat address"
+                )
+
+    @classmethod
+    def _write_at(cls, open_file: BinaryIO, offset: int, data: bytes) -> None:
+        """Seek, write all bytes, and durable-flush, rejecting short writes."""
+        open_file.seek(offset)
+        written = open_file.write(data)
+        if written != len(data):
+            raise OSError(f"Short write: expected {len(data)} bytes, wrote {written}")
+        cls._flush(open_file)
+
+    @staticmethod
+    def _flush(open_file: BinaryIO) -> None:
         """
         Push the bytes physically to disk before the handler closes
         """

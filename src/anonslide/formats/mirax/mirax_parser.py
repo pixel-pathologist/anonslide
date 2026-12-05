@@ -27,10 +27,16 @@ import struct
 from configparser import Error as ConfigError
 from configparser import RawConfigParser
 from pathlib import Path
+from typing import Self
 
-from pydantic import BaseModel, FilePath
+from anonslide.exceptions import SlideProcessingError
 
-from .mirax_slide_model import MiraxSlideModel, MiraxAssociatedImage
+from .mirax_slide_model import (
+    MiraxAssociatedImage,
+    MiraxBarcodeRegion,
+    MiraxCompositeImage,
+    MiraxSlideModel,
+)
 
 # These are default level names inside the "Scan data layer" of Slidedat.ini that hold associated images
 # Each associated image is mapped to its image-format key
@@ -38,12 +44,21 @@ _ASSOCIATED_LEVELS: dict[str, str] = {
     "label": "ScanDataLayer_SlideBarcode",
     "macro": "ScanDataLayer_SlideThumbnail",
     "thumbnail": "ScanDataLayer_SlidePreview",
+    "composite": "ScanDataLayer_WholeSlide",
 }
 
 _FORMAT_KEYS: dict[str, str] = {
     "label": "BARCODE_IMAGE_TYPE",
     "macro": "THUMBNAIL_IMAGE_TYPE",
     "thumbnail": "PREVIEW_IMAGE_TYPE",
+    "composite": "WHOLE_SLIDE_IMAGE_TYPE",
+}
+
+_COMPOSITE_BARCODE_KEYS = {
+    "left": "WHOLE_SLIDE_BARCODE_POSITION_LEFT",
+    "top": "WHOLE_SLIDE_BARCODE_POSITION_TOP",
+    "right": "WHOLE_SLIDE_BARCODE_POSITION_RIGHT",
+    "bottom": "WHOLE_SLIDE_BARCODE_POSITION_BOTTOM",
 }
 
 # MIRAX files will have a 'magic constant' written by the scanner when the record is empty.
@@ -55,7 +70,7 @@ _INT32 = struct.Struct("<i")
 
 
 # Exception class
-class MiraxParseError(Exception):
+class MiraxParseError(SlideProcessingError):
     """
     An exception that is raised when the MIRAX slide cannot be parsed
     """
@@ -66,7 +81,7 @@ class MiraxSlideParser:
     Read-only parser targeting the associated images in a mirax slide
     Use it as a context manager to safely close the Index.dat file once done:
 
-        with MiraxSlide(mirax_slide) as slide:
+        with MiraxSlideParser(mirax_slide) as slide:
             info = slide.get_associated_image("label")
             blob = slide.read_image_bytes("label")
 
@@ -78,18 +93,23 @@ class MiraxSlideParser:
 
         self._dat = self._parse_slidedat(slide.slidedat_ini_path)
         self._datafiles = self._parse_datafile_list()
-        self._level_offsets, self._formats = self._parse_associated_levels()
+        self._level_offsets, self._formats, self._level_sections = (
+            self._parse_associated_levels()
+        )
 
-        self._index_path = self._slide_dir / self._get("HIERARCHICAL", "INDEXFILE")
+        self._index_path = self._resolve_slide_file(
+            self._get("HIERARCHICAL", "INDEXFILE")
+        )
 
         # Open the Index.dat file - close when close is called on the instance
-        self._index = open(self._index_path, "rb")
+        # The handle intentionally lives for this context manager's lifetime.
+        self._index = open(self._index_path, "rb")  # noqa: SIM115
 
         # Index.dat starts with a version string and a copy of the slide id
         # After these two is a table of record pointers
         slide_id = self._get("GENERAL", "SLIDE_ID")
         index_version = self._index.read(5)
-        index_id = self._index.read(len(slide_id))
+        self._index.read(len(slide_id))
         self.index_version: str = index_version.decode("ascii", "replace")
         hier_root = self._index.tell()
         self._nonhier_root = hier_root + 4
@@ -105,7 +125,7 @@ class MiraxSlideParser:
         if self._index is not None and not self._index.closed:
             self._index.close()
 
-    def __enter__(self) -> MiraxSlideParser:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
@@ -116,7 +136,10 @@ class MiraxSlideParser:
         Parse and resolve the requested associated image as an AssociatedImage
         If not, return None if the associated image does not exist
 
-        kind must be "label", "macro" or "thumbnail"
+        kind must be "label", "macro", "thumbnail" or "composite".
+
+        Composite records are returned as MiraxCompositeImage instances, which
+        also contain the declared barcode rectangle and image dimensions.
         """
         if kind not in _ASSOCIATED_LEVELS:
             raise ValueError(
@@ -174,6 +197,20 @@ class MiraxSlideParser:
                 f"Slidedat.ini is missing [{section}] {option}"
             ) from err
 
+    def _resolve_slide_file(self, filename: str) -> Path:
+        """Resolve a declared file, rejecting paths outside the slide directory."""
+        try:
+            root = self._slide_dir.resolve(strict=True)
+            candidate = (root / filename).resolve(strict=True)
+            candidate.relative_to(root)
+        except (OSError, ValueError) as error:
+            raise MiraxParseError(
+                f"MIRAX data file is missing or outside the slide directory: {filename!r}"
+            ) from error
+        if not candidate.is_file():
+            raise MiraxParseError(f"MIRAX data path is not a file: {filename!r}")
+        return candidate
+
     def _parse_datafile_list(self) -> list[Path]:
         """
         From the DATAFILE section, get the list of all corresponding datafiles
@@ -182,21 +219,24 @@ class MiraxSlideParser:
         """
         file_count = self._dat.getint("DATAFILE", "FILE_COUNT")
         return [
-            self._slide_dir / self._get("DATAFILE", f"FILE_{i}")
+            self._resolve_slide_file(self._get("DATAFILE", f"FILE_{i}"))
             for i in range(file_count)
         ]
 
-    def _parse_associated_levels(self) -> tuple[dict[str, int], dict[str, str]]:
-        """Find the record index of each associated image.
+    def _parse_associated_levels(
+        self,
+    ) -> tuple[dict[str, int], dict[str, str], dict[str, str]]:
+        """Find the record index and metadata section of each associated image.
 
         Every level of every NONHIER layer gets one record in Index.dat,
         numbered 0, 1, 2, ... in the order they appear in Slidedat.ini.
-        We walk that order and note the number of the three levels we
-        care about.  We also pick up each level's declared image format.
+        We walk that order and note the levels we care about.  We also pick
+        up each level's declared image format.
         """
 
         level_offsets: dict[str, int] = {}
         formats: dict[str, str] = {}
+        sections: dict[str, str] = {}
 
         layer_count = self._dat.getint("HIERARCHICAL", "NONHIER_COUNT")
         record_index = 0
@@ -213,11 +253,12 @@ class MiraxSlideParser:
                         "HIERARCHICAL", f"NONHIER_{layer_id}_VAL_{level_id}_SECTION"
                     )
                     level_offsets[image_type] = record_index
+                    sections[image_type] = level_section
                     formats[image_type] = self._get(
                         level_section, _FORMAT_KEYS[image_type]
                     )
                 record_index += 1
-        return level_offsets, formats
+        return level_offsets, formats, sections
 
     def _read_int32(self) -> int:
         """
@@ -269,22 +310,56 @@ class MiraxSlideParser:
         self._index.seek(page)
         prologue = [self._read_int32() for _ in range(4)]
         if prologue[0] != 1:
-            MiraxParseError(f"Unexpected record prologue for {kind!r}: {prologue}")
+            raise MiraxParseError(
+                f"Unexpected record prologue for {kind!r}: {prologue}"
+            )
         position = self._read_int32()  # at page + 16
         size = self._read_int32()  # at page + 20
         fileno = self._read_int32()  # at page + 24
+        if position < 0 or size < 0:
+            raise MiraxParseError(
+                f"Record for {kind!r} has a negative position or size"
+            )
         if fileno < 0 or fileno >= len(self._datafiles):
             raise MiraxParseError(
                 f"Record for {kind!r} points at data file #{fileno}, but only {len(self._datafiles)} files are declared"
             )
 
-        dat_path = self._slide_dir / self._datafiles[fileno]
-        return MiraxAssociatedImage(
+        info = MiraxAssociatedImage(
             kind=kind,
-            dat_path=dat_path,
+            dat_path=self._datafiles[fileno],
             offset=position,
             length=size,
             image_format=self._formats.get(kind, "UNKNOWN"),
             index_pos_addr=page + 16,
             index_size_addr=page + 20,
         )
+        if kind == "composite":
+            return self._add_composite_metadata(info)
+        return info
+
+    def _add_composite_metadata(
+        self, info: MiraxAssociatedImage
+    ) -> MiraxCompositeImage:
+        """Read the declared dimensions and inclusive barcode rectangle."""
+        section = self._level_sections[info.kind]
+        try:
+            declared_width = self._dat.getint(section, "WHOLE_SLIDE_IMAGE_WIDTH")
+            declared_height = self._dat.getint(section, "WHOLE_SLIDE_IMAGE_HEIGHT")
+            region = MiraxBarcodeRegion(
+                **{
+                    edge: self._dat.getint(section, key)
+                    for edge, key in _COMPOSITE_BARCODE_KEYS.items()
+                }
+            )
+            return MiraxCompositeImage(
+                **info.model_dump(),
+                declared_width=declared_width,
+                declared_height=declared_height,
+                barcode_region=region,
+            )
+        except (ConfigError, ValueError) as err:
+            raise MiraxParseError(
+                "Invalid or incomplete ScanDataLayer_WholeSlide metadata "
+                f"in [{section}]"
+            ) from err

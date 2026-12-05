@@ -1,4 +1,4 @@
-from labels import make_image_with_info
+from anonslide.labels import make_image_with_info
 from PIL import Image
 
 info = {

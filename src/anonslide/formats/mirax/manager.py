@@ -1,13 +1,16 @@
 from io import BytesIO
 from pathlib import Path
 
-from labels import make_image_with_info
-from mirax import MiraxLabelPatcher, MiraxSlideModel, MiraxSlideParser, mirax_renamer, mirax_ini
-from mirax.mirax_parser import MiraxParseError
 from PIL import Image
 from pydantic import ValidationError
 
-from .slide_manager import SlideManager
+from anonslide.labels import make_image_with_info
+from anonslide.managers.slide_manager import SlideManager
+
+from . import mirax_ini, mirax_renamer
+from .mirax_label_patcher import MiraxLabelPatcher
+from .mirax_parser import MiraxParseError, MiraxSlideParser
+from .mirax_slide_model import MiraxSlideModel
 
 
 class MiraxSlideManager(SlideManager):

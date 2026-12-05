@@ -1,6 +1,6 @@
 from pathlib import Path, PosixPath
 
-from mirax.mirax_slide_model import MiraxSlideModel
+from anonslide.formats.mirax.mirax_slide_model import MiraxSlideModel
 
 slide_path = "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1.mrxs"
 

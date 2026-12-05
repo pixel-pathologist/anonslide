@@ -1,8 +1,7 @@
 from os import path
 from pathlib import Path
 
-from slide_managers.mrxs_slide_manager import MiraxSlideManager
-from mirax import MiraxSlideModel
+from anonslide.formats.mirax import MiraxSlideManager
 
 import time
 

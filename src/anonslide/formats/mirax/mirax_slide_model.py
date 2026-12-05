@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from pydantic import BaseModel, DirectoryPath, FilePath, computed_field
-from tools import SlideModel
+from anonslide.models import SlideModel
 
 
 class MiraxSlideModel(SlideModel):

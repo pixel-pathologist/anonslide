@@ -3,7 +3,7 @@ from inspect import getmembers, isabstract, isclass
 
 from .slide_manager import SlideManager
 
-import slide_managers
+import anonslide.formats.mirax as slide_managers
 
 class SlideManagerFactory:
 

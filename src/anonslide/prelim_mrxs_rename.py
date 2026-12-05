@@ -1,6 +1,6 @@
 from os import path
 from pathlib import Path
-from slide_managers import MiraxSlideManager, SlideManagerFactory
+from anonslide.managers import SlideManagerFactory
 from openslide import OpenSlide
 
 def anonymize_slide(slide_path:Path, new_slide_name:str, label_info:dict[str,str])->None:

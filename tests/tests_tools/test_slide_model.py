@@ -1,7 +1,7 @@
 from pathlib import Path, PosixPath
 
 import pytest
-from tools.slide_model import SlideModel
+from anonslide.models.slide_model import SlideModel
 
 slide_path = "/home/nikhil/Projects/anonslide/WSI/1/T164-10 A1.mrxs"
 

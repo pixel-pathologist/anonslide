@@ -1,8 +1,16 @@
-from abc import ABC, abstractmethod
+from abc import ABC, abstractmethod, abstractproperty
 
 #TODO: Implement the factory method to route the instantiation to the correct slide manager
 
 class SlideManager(ABC):
+
+    slide_format:str
+    """
+    Class property that should return the format that the manager class handles
+    This format string ideally should match the corresponding openslide.
+    """
+
+
     @abstractmethod
     def __init__(self, **info) -> None: 
         """
@@ -16,7 +24,7 @@ class SlideManager(ABC):
     def slide_info(self) -> None: ...
 
     @abstractmethod
-    def anonymize(self, new_slide_name:str, info: dict[str, str]) -> None:
+    def anonymize(self, new_slide_name:str, label_info: dict[str, str]) -> None:
         """
         Takes in a dictionary of [str, str] pairs.
         This dictionary will be used to construct the slide label.

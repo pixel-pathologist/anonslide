@@ -11,12 +11,13 @@ from .slide_manager import SlideManager
 
 
 class MiraxSlideManager(SlideManager):
-    format = "mrxs"
+
+    slide_format = "mrxs"
 
     def __init__(self, **info) -> None:
         if "path" in info:
             self.path = info["path"]
-        if "format" in info and info["format"] == self.format:
+        if "format" in info and info["format"] == self.slide_format:
             self.load_slide(self.path)
 
     def load_slide(self, path: Path) -> None:

@@ -1,9 +1,12 @@
+from os import path
 from pathlib import Path
-from slide_managers import MiraxSlideManager
+from slide_managers import MiraxSlideManager, SlideManagerFactory
 from openslide import OpenSlide
 
 def anonymize_slide(slide_path:Path, new_slide_name:str, label_info:dict[str,str])->None:
-    slide_manager: MiraxSlideManager = MiraxSlideManager(path=slide_path, format="mrxs")
+    factory: SlideManagerFactory = SlideManagerFactory()
+    slide_manager = factory.create_manager(path=slide_path, format="mrxs")
+    # slide_manager: MiraxSlideManager = MiraxSlideManager(path=slide_path, format="mrxs")
     
     print(f"The loaded slide's current name is {slide_manager.model.slide_name}")
     slide_manager.anonymize(new_slide_name=new_slide_name, label_info=label_info)

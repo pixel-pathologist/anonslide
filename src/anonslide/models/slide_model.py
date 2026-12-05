@@ -1,7 +1,5 @@
-from pathlib import Path
-
 from openslide import OpenSlide
-from pydantic import BaseModel, FilePath, computed_field, field_validator
+from pydantic import BaseModel, DirectoryPath, FilePath, computed_field, field_validator
 
 
 class SlideModel(BaseModel):
@@ -38,5 +36,5 @@ class SlideModel(BaseModel):
 
     @computed_field
     @property
-    def parent_dir_path(self) -> FilePath:
+    def parent_dir_path(self) -> DirectoryPath:
         return self.file_path.parent

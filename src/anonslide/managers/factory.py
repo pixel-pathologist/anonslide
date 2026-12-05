@@ -1,33 +1,63 @@
+"""Registry and factory for format-specific slide managers."""
 
-from inspect import getmembers, isabstract, isclass
+from __future__ import annotations
+
+from collections.abc import Iterable
+from pathlib import Path
+
+from openslide import OpenSlide
+
+from anonslide.exceptions import UnsupportedSlideFormatError
+from anonslide.formats.mirax.manager import MiraxSlideManager
 
 from .slide_manager import SlideManager
 
-import anonslide.formats.mirax as slide_managers
 
 class SlideManagerFactory:
+    """Create managers from an instance-local, injectable registry."""
 
-    implementations = {}
+    def __init__(self, managers: Iterable[type[SlideManager]] | None = None) -> None:
+        self.implementations: dict[str, type[SlideManager]] = {}
+        selected_managers = (MiraxSlideManager,) if managers is None else managers
+        for manager in selected_managers:
+            self.register(manager)
 
-    def __init__(self) -> None:
-        self.load_implementations()
-        print(self.implementations)
+    def register(self, manager: type[SlideManager]) -> None:
+        """Register a concrete manager and its normalized format aliases."""
+        if not isinstance(manager, type) or not issubclass(manager, SlideManager):
+            raise TypeError("A registered manager must implement SlideManager")
+        if not getattr(manager, "slide_format", ""):
+            raise ValueError("A registered manager must define slide_format")
 
-    def load_implementations(self) -> None:
-        members = getmembers(slide_managers, lambda m: isclass(m) and not isabstract(m))
-        
-        for _name, _type in members:
-            print(f"{_name}, {_type}")
-            if isclass(_type) and issubclass(_type, SlideManager) and not isabstract(_type):
-                self.implementations[_type.slide_format] = _type
-                print(f"{self.implementations[_type.slide_format]} for format {_type.slide_format}")
+        names = (manager.slide_format, *manager.aliases)
+        for name in names:
+            self.implementations[self._normalize_format(name)] = manager
 
-    def create_manager(self, **info) -> SlideManager:
-        if "format" in info:
-            slide_format = info["format"]
-            if slide_format in self.implementations:
-                return self.implementations[slide_format](**info)
-            else: 
-                raise ValueError(f"The {slide_format} format is not currently supported by anonslide")
-        else:
-            raise ValueError("No format information provided to initialise manager")
+    def create_manager(
+        self, path: str | Path, format: str | None = None
+    ) -> SlideManager:
+        """Create a manager using an explicit format or automatic detection."""
+        slide_path = Path(path)
+        slide_format = format or self._detect_format(slide_path)
+        normalized = self._normalize_format(slide_format)
+        try:
+            manager_class = self.implementations[normalized]
+        except KeyError as error:
+            supported = ", ".join(sorted(self.implementations))
+            raise UnsupportedSlideFormatError(
+                f"Slide format {slide_format!r} is not supported; available: {supported}"
+            ) from error
+        return manager_class(slide_path)
+
+    @staticmethod
+    def _normalize_format(slide_format: str) -> str:
+        return slide_format.strip().lower().lstrip(".")
+
+    @staticmethod
+    def _detect_format(path: Path) -> str:
+        if path.suffix:
+            return path.suffix
+        detected = OpenSlide.detect_format(path)
+        if detected:
+            return detected
+        raise UnsupportedSlideFormatError(f"Could not detect slide format: {path}")

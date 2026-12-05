@@ -16,6 +16,7 @@ from .mirax_slide_model import MiraxSlideModel
 class MiraxSlideManager(SlideManager):
 
     slide_format = "mrxs"
+    aliases = ("mirax",)
 
     def __init__(self, **info) -> None:
         if "path" in info:

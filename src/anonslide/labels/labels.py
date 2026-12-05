@@ -1,28 +1,122 @@
-from pictex import Canvas, Column, Row, Text
-from PIL import Image
+import math
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from importlib import resources
+from pathlib import Path
 
-#TODO: Add options to change label color and possibly formatting in future
+from pictex import Canvas, Column, Row, SolidColor, Text
+from PIL import Image, ImageFont
 
 BACKGROUND = "#181825"
 TEXT = "#cdd6f4"
 TITLE = "#89b4fa"
 BORDER = "#b4befe"
-FONT = "./assets/fonts/JetBrainsMonoNLNerdFontPropo-Regular.ttf"
+
+_DEFAULT_FONT_FILENAME = "JetBrainsMonoNLNerdFontPropo-Regular.ttf"
+_COLOR_FIELDS = ("background_color", "text_color", "key_color", "border_color")
 
 
-def make_image_with_info(width: int, height: int, info: dict[str, str]) -> Image.Image:
+@contextmanager
+def _font_file(font_path: str | Path | None) -> Iterator[Path]:
+    """Yield a filesystem path, extracting a packaged font when necessary."""
+    if font_path is not None:
+        yield Path(font_path).expanduser()
+        return
+
+    font_resource = resources.files("anonslide.labels").joinpath(
+        "fonts", _DEFAULT_FONT_FILENAME
+    )
+    with resources.as_file(font_resource) as packaged_font:
+        yield packaged_font
+
+
+def _validate_font(font_path: str | Path | None) -> None:
+    if font_path is not None and not isinstance(font_path, str | Path):
+        raise TypeError("font_path must be a string, Path, or None")
+
+    try:
+        with _font_file(font_path) as path:
+            if not path.is_file():
+                raise ValueError(f"font_path is not a readable file: {path}")
+            with path.open("rb"):
+                pass
+            ImageFont.truetype(str(path), size=12)
+    except ValueError:
+        raise
+    except OSError as exc:
+        raise ValueError("font_path must point to a readable, valid font file") from exc
+
+
+def _validate_color(name: str, color: str) -> None:
+    if not isinstance(color, str):
+        raise TypeError(f"{name} must be a string, got {type(color).__name__}")
+    try:
+        SolidColor.from_str(color)
+    except ValueError as exc:
+        raise ValueError(f"{name} is not a valid color: {color!r}") from exc
+
+
+@dataclass(frozen=True, slots=True)
+class LabelStyle:
+    """Immutable visual configuration for information labels.
+
+    A ``font_path`` of ``None`` uses the font packaged with Anonslide. Colors
+    accept the same CSS named colors and hexadecimal values as PicTex.
     """
-    Takes in width, height and a dict with the necessary information
-    Returns a PIL image of the provided size with the information from the dict
-    """
+
+    font_path: str | Path | None = None
+    font_size: int | float = 70
+    background_color: str = BACKGROUND
+    text_color: str = TEXT
+    key_color: str = TITLE
+    border_color: str = BORDER
+
+    def __post_init__(self) -> None:
+        if isinstance(self.font_size, bool) or not isinstance(
+            self.font_size, int | float
+        ):
+            raise TypeError("font_size must be an int or float")
+        if not math.isfinite(self.font_size) or self.font_size <= 0:
+            raise ValueError("font_size must be a positive, finite number")
+
+        _validate_font(self.font_path)
+        for name in _COLOR_FIELDS:
+            _validate_color(name, getattr(self, name))
+
+
+def _validate_dimensions(width: int, height: int) -> None:
+    for name, value in (("width", width), ("height", height)):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError(f"{name} must be an integer, got {type(value).__name__}")
+        if value <= 0:
+            raise ValueError(f"{name} must be a positive integer")
+
+
+def make_image_with_info(
+    width: int,
+    height: int,
+    info: dict[str, str],
+    *,
+    style: LabelStyle | None = None,
+) -> Image.Image:
+    """Render ``info`` in insertion order as an image of the requested size."""
+    _validate_dimensions(width, height)
+    if style is None:
+        style = LabelStyle()
+    elif not isinstance(style, LabelStyle):
+        raise TypeError("style must be a LabelStyle or None")
 
     info_rows = []
 
-    for index, (key, value) in enumerate(info.items()):
+    for key, value in info.items():
         line = (
             Row(
-                Text(f"{f'{key}:'}").font_size(70).color(TITLE),
-                Text(f"{value}").font_size(70).color(TEXT).align_self("start"),
+                Text(f"{key}:").font_size(style.font_size).color(style.key_color),
+                Text(f"{value}")
+                .font_size(style.font_size)
+                .color(style.text_color)
+                .align_self("start"),
             )
             .size(width=width * 0.8)
             .align_self("center")
@@ -32,34 +126,13 @@ def make_image_with_info(width: int, height: int, info: dict[str, str]) -> Image
 
     label = (
         Column(*info_rows)
-        .background_color(BACKGROUND)
+        .background_color(style.background_color)
         .justify_content("space-evenly")
         .padding(40)
         .size(width=width, height=height)
-        .border(10, BORDER)
+        .border(10, style.border_color)
         .border_radius("2%")
         .overflow("hidden")
     )
-    return Canvas().font_family(FONT).render(label).to_pillow()
-
-
-def main():
-    info = {
-        "Number": "UK_1",
-        "Block": "TA",
-        "Stain": "CD3",
-        # "Other": "This image is to test if the string can be super duper long and still not cause the image to overflow the boundaries of the set wwidth and size"
-        # "Other2": "Thisisalinethatisalltogetherandthereforeitcannotbewrappedorbrokenintosmallerwords"
-    }
-
-    width, height = 1258, 1024
-    pil_image = make_image_with_info(width=1258, height=1024, info=info)
-    pil_image.convert("RGB").save("label_pil.jpg", quality=10)
-
-    assert pil_image.size == (width, height)
-    # pil_image = make_label(width=1258, height=1024)
-    # pil_image.convert("RGB").save("label_pil.jpg", quality=10)
-
-
-if __name__ == "__main__":
-    main()
+    with _font_file(style.font_path) as font_path:
+        return Canvas().font_family(font_path).render(label).to_pillow()

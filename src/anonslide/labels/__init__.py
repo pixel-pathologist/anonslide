@@ -1,3 +1,3 @@
-from .labels import make_image_with_info
+from .labels import LabelStyle, make_image_with_info
 
-__all__ = ["make_image_with_info"]
+__all__ = ["LabelStyle", "make_image_with_info"]

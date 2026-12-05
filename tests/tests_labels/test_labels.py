@@ -4,6 +4,7 @@ from importlib import resources
 import pytest
 
 from anonslide.labels import LabelStyle, make_image_with_info
+from anonslide.labels.labels import _fit_font_size, _fits_label
 
 INFO = {
     "Number": "UK_1",
@@ -150,3 +151,25 @@ def test_color_types_are_validated(field):
 def test_style_must_be_a_label_style():
     with pytest.raises(TypeError, match="style"):
         make_image_with_info(100, 100, {}, style={})
+
+
+def test_small_cmu_label_automatically_shrinks_text_to_fit():
+    info = {"Case": "STUDY_CMU", "Block": "2", "Stain": "H&E"}
+    with resources.as_file(packaged_font()) as font_path:
+        fitted = _fit_font_size(615, 462, info, font_path, maximum=70)
+
+        assert fitted < 70
+        assert _fits_label(fitted, 615, 462, info, font_path)
+        image = make_image_with_info(615, 462, info)
+
+    assert image.size == (615, 462)
+
+
+def test_text_that_cannot_fit_raises_instead_of_clipping():
+    with pytest.raises(ValueError, match="cannot fit"):
+        make_image_with_info(50, 50, {"Case": "MUCH_TOO_LONG"})
+
+
+def test_label_content_must_be_single_line():
+    with pytest.raises(ValueError, match="single-line"):
+        make_image_with_info(600, 200, {"Case": "one\ntwo"})

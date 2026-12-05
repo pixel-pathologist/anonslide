@@ -93,6 +93,58 @@ def _validate_dimensions(width: int, height: int) -> None:
             raise ValueError(f"{name} must be a positive integer")
 
 
+def _fits_label(
+    font_size: int,
+    width: int,
+    height: int,
+    info: dict[str, str],
+    font_path: Path,
+) -> bool:
+    """Check row widths and text heights using the actual selected font."""
+    font = ImageFont.truetype(str(font_path), size=font_size)
+    available_width = width * 0.8 * 0.95
+    required_text_height = 0
+    for key, value in info.items():
+        key_text = f"{key}:"
+        if font.getlength(key_text) + font.getlength(value) > available_width:
+            return False
+        key_box = font.getbbox(key_text)
+        value_box = font.getbbox(value)
+        row_height = max(key_box[3] - key_box[1], value_box[3] - value_box[1])
+        required_text_height += row_height
+    return required_text_height <= max(1, height - 100)
+
+
+def _fit_font_size(
+    width: int,
+    height: int,
+    info: dict[str, str],
+    font_path: Path,
+    maximum: float,
+) -> int | float:
+    """Return the largest readable size that fits, never silently clipping."""
+    if not info:
+        return maximum
+    if maximum < 8:
+        if _fits_label(max(1, round(maximum)), width, height, info, font_path):
+            return maximum
+    else:
+        best: int | None = None
+        low, high = 8, int(maximum)
+        while low <= high:
+            candidate = (low + high) // 2
+            if _fits_label(candidate, width, height, info, font_path):
+                best = candidate
+                low = candidate + 1
+            else:
+                high = candidate - 1
+        if best is not None:
+            return best
+    raise ValueError(
+        "Label text cannot fit the requested dimensions, even at a font size of 8"
+    )
+
+
 def make_image_with_info(
     width: int,
     height: int,
@@ -100,39 +152,51 @@ def make_image_with_info(
     *,
     style: LabelStyle | None = None,
 ) -> Image.Image:
-    """Render ``info`` in insertion order as an image of the requested size."""
+    """Render ``info`` in insertion order, reducing font size to prevent clipping."""
     _validate_dimensions(width, height)
+    if not isinstance(info, dict) or not all(
+        isinstance(key, str) and isinstance(value, str) for key, value in info.items()
+    ):
+        raise TypeError("info must be a dictionary of string keys and values")
+    if any(
+        "\n" in item or "\r" in item
+        for key, value in info.items()
+        for item in (key, value)
+    ):
+        raise ValueError("Label keys and values must be single-line strings")
     if style is None:
         style = LabelStyle()
     elif not isinstance(style, LabelStyle):
         raise TypeError("style must be a LabelStyle or None")
 
-    info_rows = []
-
-    for key, value in info.items():
-        line = (
-            Row(
-                Text(f"{key}:").font_size(style.font_size).color(style.key_color),
-                Text(f"{value}")
-                .font_size(style.font_size)
-                .color(style.text_color)
-                .align_self("start"),
-            )
-            .size(width=width * 0.8)
-            .align_self("center")
-            .justify_content("space-between")
-        )
-        info_rows.append(line)
-
-    label = (
-        Column(*info_rows)
-        .background_color(style.background_color)
-        .justify_content("space-evenly")
-        .padding(40)
-        .size(width=width, height=height)
-        .border(10, style.border_color)
-        .border_radius("2%")
-        .overflow("hidden")
-    )
     with _font_file(style.font_path) as font_path:
+        font_size = _fit_font_size(
+            width, height, info, font_path, maximum=style.font_size
+        )
+        info_rows = []
+        for key, value in info.items():
+            line = (
+                Row(
+                    Text(f"{key}:").font_size(font_size).color(style.key_color),
+                    Text(f"{value}")
+                    .font_size(font_size)
+                    .color(style.text_color)
+                    .align_self("start"),
+                )
+                .size(width=width * 0.8)
+                .align_self("center")
+                .justify_content("space-between")
+            )
+            info_rows.append(line)
+
+        label = (
+            Column(*info_rows)
+            .background_color(style.background_color)
+            .justify_content("space-evenly")
+            .padding(40)
+            .size(width=width, height=height)
+            .border(10, style.border_color)
+            .border_radius("2%")
+            .overflow("hidden")
+        )
         return Canvas().font_family(font_path).render(label).to_pillow()

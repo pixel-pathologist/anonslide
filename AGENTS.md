@@ -95,7 +95,8 @@ For the supported MIRAX workflow:
 Label styling uses an immutable `LabelStyle`. It supports a caller-provided font path, font size, and background, text, key, and border colors while preserving the original defaults.
 
 - Package the default font and load it using `importlib.resources`.
-- Validate fonts, sizes, and colors before modifying a slide.
+- Validate fonts, sizes, colors, and layout before modifying a slide.
+- Treat `font_size` as a maximum and reduce it to fit the available label dimensions. Never silently clip pseudonyms or other text; raise an error if the content cannot fit readably.
 - Keep styling independent of MIRAX parsing and patching.
 - Python API styling is part of the beta; extra CLI styling options are optional.
 

@@ -68,7 +68,7 @@ result = anonymize_slide(
 )
 ```
 
-Omit `font_path` to use the font packaged with anonslide. Colors accept PicTex-compatible named colors and hexadecimal values. Font and color validation occurs before slide mutation.
+Omit `font_path` to use the font packaged with anonslide. Colors accept PicTex-compatible named colors and hexadecimal values. `font_size` is a maximum: anonslide reduces it when needed to fit the label dimensions and raises an error rather than silently clipping text that still cannot fit. Font, color, and layout validation occurs before slide mutation.
 
 ## Command line
 
@@ -88,6 +88,16 @@ On success, the command prints only the new slide path. Errors go to stderr and 
 anonslide --help
 anonslide --version
 ```
+
+## Runnable CMU-2 example
+
+If you have the public CMU-2 MIRAX sample at `WSI/CMU-2/CMU-2.mrxs`, this example copies it and pseudonymizes only the copy:
+
+```bash
+uv run python examples/anonymize_cmu2_copy.py
+```
+
+It writes `anonslide-cmu2-demo/STUDY_CMU_2.mrxs`, checks the renamed bundle and `SLIDE_NAME`, compares OpenSlide dimensions, and exports `replacement-label.png` for visual inspection. The output directory is ignored by Git and the script refuses to overwrite an existing demo. Use `--output-dir` to choose another location.
 
 ## What MIRAX pseudonymization does
 

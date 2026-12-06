@@ -2,42 +2,13 @@
 
 from __future__ import annotations
 
-import os
-import re
 from pathlib import Path
 
-from anonslide.exceptions import (
-    SlideCollisionError,
-    SlideProcessingError,
-    SlideValidationError,
-)
+from anonslide.exceptions import SlideCollisionError, SlideProcessingError
+from anonslide.naming import path_exists as _path_exists
+from anonslide.naming import validate_new_slide_name
 
 from .mirax_slide_model import MiraxSlideModel
-
-_NEW_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _-]{0,127}$")
-
-
-def validate_new_slide_name(new_name: str) -> str:
-    """Validate a portable filename stem without silently changing it."""
-    if not isinstance(new_name, str):
-        raise SlideValidationError("The new slide name must be a string")
-    if not new_name or new_name != new_name.strip():
-        raise SlideValidationError(
-            "The new slide name cannot be empty or padded with whitespace"
-        )
-    if not _NEW_NAME_RE.fullmatch(new_name):
-        raise SlideValidationError(
-            "Use 1-128 ASCII letters, numbers, spaces, underscores, or hyphens; "
-            "the first character must be a letter or number"
-        )
-    if new_name.lower().endswith((".mrxs", ".xml")):
-        raise SlideValidationError("Pass the new slide name without a file extension")
-    return new_name
-
-
-def _path_exists(path: Path) -> bool:
-    """Include broken symlinks in collision checks."""
-    return os.path.lexists(path)
 
 
 def destination_paths(slide: MiraxSlideModel, new_name: str) -> tuple[Path, Path, Path]:

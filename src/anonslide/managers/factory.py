@@ -53,11 +53,17 @@ class SlideManagerFactory:
     def _normalize_format(slide_format: str) -> str:
         return slide_format.strip().lower().lstrip(".")
 
-    @staticmethod
-    def _detect_format(path: Path) -> str:
+    def _detect_format(self, path: Path) -> str:
         if path.suffix:
-            return path.suffix
-        detected = OpenSlide.detect_format(path)
+            suffix = self._normalize_format(path.suffix)
+            if suffix in self.implementations:
+                return suffix
+        try:
+            detected = OpenSlide.detect_format(path)
+        except OSError:
+            detected = None
         if detected:
             return detected
+        if path.suffix:
+            return path.suffix
         raise UnsupportedSlideFormatError(f"Could not detect slide format: {path}")

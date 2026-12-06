@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from openslide import OpenSlide
 
 from anonslide.exceptions import UnsupportedSlideFormatError
 from anonslide.managers import SlideManager, SlideManagerFactory
@@ -57,3 +58,28 @@ def test_default_factory_registers_mirax_aliases() -> None:
     factory = SlideManagerFactory()
 
     assert factory.implementations["mrxs"] is factory.implementations["mirax"]
+
+
+def test_unregistered_suffix_falls_back_to_openslide_detection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "slide.tif"
+    path.touch()
+    monkeypatch.setattr(OpenSlide, "detect_format", lambda _path: "example")
+    factory = SlideManagerFactory([DummyManager])
+
+    manager = factory.create_manager(path)
+
+    assert isinstance(manager, DummyManager)
+
+
+def test_unrecognized_suffix_is_not_misclassified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "slide.tif"
+    path.touch()
+    monkeypatch.setattr(OpenSlide, "detect_format", lambda _path: None)
+    factory = SlideManagerFactory([DummyManager])
+
+    with pytest.raises(UnsupportedSlideFormatError, match="not supported"):
+        factory.create_manager(path)

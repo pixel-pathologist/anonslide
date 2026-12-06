@@ -19,6 +19,8 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.12", "3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +29,11 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - uses: astral-sh/setup-uv@v5
+
+      - name: Install headless graphics libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libegl1 libgl1
 
       - name: Install dependencies
         run: uv sync
@@ -44,6 +51,8 @@ jobs:
     name: Build release artifacts
     runs-on: ubuntu-latest
     needs: test
+    env:
+      UV_PYTHON: "3.12"
     steps:
       - uses: actions/checkout@v4
 
@@ -52,6 +61,11 @@ jobs:
           python-version: "3.12"
 
       - uses: astral-sh/setup-uv@v5
+
+      - name: Install headless graphics libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libegl1 libgl1
 
       - name: Install dependencies
         run: uv sync

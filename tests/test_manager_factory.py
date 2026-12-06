@@ -60,6 +60,12 @@ def test_default_factory_registers_mirax_aliases() -> None:
     assert factory.implementations["mrxs"] is factory.implementations["mirax"]
 
 
+def test_default_factory_registers_svs_aliases() -> None:
+    factory = SlideManagerFactory()
+
+    assert factory.implementations["svs"] is factory.implementations["aperio"]
+
+
 def test_unregistered_suffix_falls_back_to_openslide_detection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

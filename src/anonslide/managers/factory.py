@@ -9,6 +9,7 @@ from openslide import OpenSlide
 
 from anonslide.exceptions import UnsupportedSlideFormatError
 from anonslide.formats.mirax.manager import MiraxSlideManager
+from anonslide.formats.svs.manager import SvsSlideManager
 
 from .slide_manager import SlideManager
 
@@ -18,7 +19,9 @@ class SlideManagerFactory:
 
     def __init__(self, managers: Iterable[type[SlideManager]] | None = None) -> None:
         self.implementations: dict[str, type[SlideManager]] = {}
-        selected_managers = (MiraxSlideManager,) if managers is None else managers
+        selected_managers = (
+            (MiraxSlideManager, SvsSlideManager) if managers is None else managers
+        )
         for manager in selected_managers:
             self.register(manager)
 

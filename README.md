@@ -16,8 +16,10 @@ Anonslide changes identifying slide filenames, format-specific metadata, and ass
 ## Installation
 
 ```bash
-python -m pip install anonslide
+python -m pip install --pre anonslide
 ```
+
+The project is available on [PyPI](https://pypi.org/project/anonslide/). See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 Or add it to a uv project:
 
@@ -174,6 +176,41 @@ ANONSLIDE_TEST_SVS=/path/to/slide.svs uv run pytest -m integration
 ```
 
 Mutation tests copy the slide to a temporary directory first. Never point a mutation test at an original slide. See `AGENTS.md` for architecture, privacy, testing, and branching rules.
+
+## Release and PyPI publishing
+
+Maintainers publish through GitHub Actions using PyPI trusted publishing (OIDC). No PyPI API token is stored in GitHub or entered locally.
+
+The trusted publisher configuration is:
+
+- Repository: `pixel-pathologist/anonslide`
+- Workflow: `.github/workflows/publish.yml`
+- GitHub environment: `pypi`
+
+Before a release, update the package version and `CHANGELOG.md` and merge the changes through a PR. Then:
+
+1. Open **Actions → Publish Python package → Run workflow** on `main`.
+2. Run once with `upload=false`. This tests Python 3.12-3.14, runs Ruff, builds the wheel and source archive, and checks them with Twine without publishing.
+3. Confirm that the `dist` artifact contains both distributions and that the publish job was skipped.
+4. Run the workflow again with `upload=true` and approve the `pypi` environment if requested.
+5. Verify the new version on the [anonslide PyPI page](https://pypi.org/project/anonslide/) and install it into a clean environment.
+6. Tag the verified commit and create a GitHub prerelease, attaching the artifacts produced by the workflow.
+
+For example, after verifying `0.2.0b1`:
+
+```bash
+git tag -a v0.2.0b1 -m "anonslide 0.2.0b1"
+git push origin v0.2.0b1
+
+gh release create v0.2.0b1 \
+  dist/anonslide-0.2.0b1-py3-none-any.whl \
+  dist/anonslide-0.2.0b1.tar.gz \
+  --title "anonslide 0.2.0b1" \
+  --notes "Classic Aperio SVS support through the unchanged anonslide API and CLI." \
+  --prerelease
+```
+
+Creating a GitHub release does not itself trigger publication in the current manual workflow. PyPI filenames are immutable: never replace artifacts under an existing version; increment the package version instead.
 
 ## License
 

@@ -21,13 +21,14 @@ def _package_version() -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="anonslide",
-        description="Pseudonymize a MIRAX whole-slide image in place.",
+        description="Pseudonymize a supported whole-slide image in place.",
         epilog=(
-            "WARNING: this modifies the slide destructively and removes its optional "
-            "XML sidecar. Keep an independent backup. Repeat --label to add rows."
+            "WARNING: this modifies the slide destructively, including format-specific "
+            "metadata and associated images. Keep an independent backup. "
+            "Repeat --label to add rows."
         ),
     )
-    parser.add_argument("slide_path", help="path to the .mrxs slide")
+    parser.add_argument("slide_path", help="path to a supported whole-slide image")
     parser.add_argument(
         "--new-name", required=True, help="new filename stem and SLIDE_NAME pseudonym"
     )

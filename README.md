@@ -1,16 +1,17 @@
 # anonslide
 
-**Beta software for MIRAX whole-slide image pseudonymization.**
+**Beta software for MIRAX and Aperio SVS whole-slide image pseudonymization.**
 
-Anonslide changes identifying slide filenames, the MIRAX slide name, and label imagery without rescanning or re-exporting the diagnostic image pyramid. It provides a small Python API, an extensible label renderer, and a command-line interface.
+Anonslide changes identifying slide filenames, format-specific metadata, and associated label imagery without rescanning or re-exporting the diagnostic image pyramid. It provides a small Python API, an extensible label renderer, and a command-line interface.
 
-> **Destructive operation:** anonslide modifies the supplied slide **in place** and removes its optional XML sidecar. Keep an independent backup of the original slide. Test the processed copy in your viewer and follow your institution's de-identification procedure before transferring it.
+> **Destructive operation:** anonslide modifies the supplied slide **in place**, including format-specific metadata and associated images. Keep an independent backup of the original slide. Test the processed copy in your viewer and follow your institution's de-identification procedure before transferring it.
 
 ## Supported software and formats
 
 - Python 3.12 or later
 - MIRAX `.mrxs` slides with their matching data directory
-- Other WSI formats are not supported in this beta
+- Classic Aperio SVS `.svs` files with the validated IFD and associated-image layout
+- BigTIFF SVS, generic TIFF, and other WSI formats are not supported in this beta
 
 ## Installation
 
@@ -99,6 +100,16 @@ uv run python examples/anonymize_cmu2_copy.py
 
 It writes `anonslide-cmu2-demo/STUDY_CMU_2.mrxs`, checks the renamed bundle and `SLIDE_NAME`, compares OpenSlide dimensions, and exports `replacement-label.png` for visual inspection. The output directory is ignored by Git and the script refuses to overwrite an existing demo. Use `--output-dir` to choose another location.
 
+## Runnable SVS example
+
+If you have the public CMU-2 SVS sample at `WSI/SVS/CMU-2.svs`, this example copies it and pseudonymizes only the copy:
+
+```bash
+uv run python examples/anonymize_svs_copy.py
+```
+
+It writes `anonslide-svs-demo/STUDY_SVS_2.svs`, checks both Aperio metadata descriptions and OpenSlide dimensions, and exports `replacement-label.png` and `blank-macro.png` for visual inspection. The output directory is ignored by Git and the script refuses to overwrite an existing demo. Use `--output-dir` to choose another location.
+
 ## What MIRAX pseudonymization does
 
 | Component | Behavior |
@@ -117,13 +128,32 @@ Only the standalone label and declared composite label region are edited in the 
 
 The original INI line endings, BOM, comments, and unrelated fields are preserved when changing `SLIDE_NAME`. Destination collisions and invalid names are rejected before mutation. Temporary recovery copies are used to restore changed files if processing fails; they are not a substitute for your independent backup.
 
+## What classic SVS pseudonymization does
+
+| Component | Behavior |
+| --- | --- |
+| `.svs` filename | Renamed to the supplied pseudonym |
+| Base and thumbnail Aperio `Filename` fields | Replaced with the pseudonym, omitting `.svs` |
+| Aperio `User` | Cleared while retaining the field |
+| `ImageID` | **Retained intentionally** as internal numeric metadata |
+| `Date`, `Time`, `Time Zone`, and `ScanScope ID` | Retained as acquisition/scanner metadata |
+| Geometry, MPP, objective, and ICC data | Preserved |
+| Standalone label | Replaced with the generated label as uncompressed RGB strips at the original dimensions |
+| Macro | Replaced with a blank uncompressed RGB image at the original dimensions |
+| Thumbnail pixels | Preserved |
+| Diagnostic pyramid compressed tiles | Preserved byte-for-byte |
+
+The writer appends replacement metadata and image strips, repoints only the relevant TIFF entries, verifies the new images, and then zeroes the old compressed label and macro extents. A sparse undo journal restores modified ranges and truncates appended data if processing fails. Unsupported metadata fields, malformed offsets, BigTIFF, and unsupported associated-image layouts fail before mutation.
+
+OpenSlide and QuPath compatibility is verified for the two OpenSlide CMU samples. Aperio ImageScope compatibility is currently unverified.
+
 ## Privacy and compatibility limitations
 
 - This is pseudonymization software, not a guarantee of legal or regulatory anonymization.
 - Retained numeric IDs, acquisition metadata, tissue appearance, and other technical metadata may permit linkage.
 - Overwriting file bytes does not guarantee secure physical erasure from SSDs, snapshots, journals, backups, or copy-on-write filesystems.
-- MIRAX layouts vary. Unsupported or inconsistent structures should cause an error rather than silent partial processing.
-- Verify both the standalone label and whole-slide composite, reopen the result in OpenSlide and your clinical/research viewer, and inspect any sidecars before transfer.
+- MIRAX and SVS layouts vary. Unsupported or inconsistent structures cause an error rather than silent partial processing.
+- For MIRAX, verify both the standalone label and whole-slide composite. For SVS, verify the replacement label and blank macro. Reopen results in OpenSlide and your clinical/research viewer, and inspect any sidecars before transfer.
 - Do not open or modify the only copy of an original research slide.
 
 ## Development
@@ -136,10 +166,11 @@ uv run ruff format --check .
 uv build
 ```
 
-Portable tests use temporary files. Opt-in MIRAX integration tests require a local slide:
+Portable tests use temporary files. Opt-in MIRAX and SVS integration tests require local slides:
 
 ```bash
 ANONSLIDE_TEST_MRXS=/path/to/slide.mrxs uv run pytest -m integration
+ANONSLIDE_TEST_SVS=/path/to/slide.svs uv run pytest -m integration
 ```
 
 Mutation tests copy the slide to a temporary directory first. Never point a mutation test at an original slide. See `AGENTS.md` for architecture, privacy, testing, and branching rules.

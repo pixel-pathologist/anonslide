@@ -9,6 +9,7 @@ from openslide import OpenSlide
 
 from anonslide.exceptions import UnsupportedSlideFormatError
 from anonslide.formats.mirax.manager import MiraxSlideManager
+from anonslide.formats.svs.manager import SvsSlideManager
 
 from .slide_manager import SlideManager
 
@@ -18,7 +19,9 @@ class SlideManagerFactory:
 
     def __init__(self, managers: Iterable[type[SlideManager]] | None = None) -> None:
         self.implementations: dict[str, type[SlideManager]] = {}
-        selected_managers = (MiraxSlideManager,) if managers is None else managers
+        selected_managers = (
+            (MiraxSlideManager, SvsSlideManager) if managers is None else managers
+        )
         for manager in selected_managers:
             self.register(manager)
 
@@ -53,11 +56,17 @@ class SlideManagerFactory:
     def _normalize_format(slide_format: str) -> str:
         return slide_format.strip().lower().lstrip(".")
 
-    @staticmethod
-    def _detect_format(path: Path) -> str:
+    def _detect_format(self, path: Path) -> str:
         if path.suffix:
-            return path.suffix
-        detected = OpenSlide.detect_format(path)
+            suffix = self._normalize_format(path.suffix)
+            if suffix in self.implementations:
+                return suffix
+        try:
+            detected = OpenSlide.detect_format(path)
+        except OSError:
+            detected = None
         if detected:
             return detected
+        if path.suffix:
+            return path.suffix
         raise UnsupportedSlideFormatError(f"Could not detect slide format: {path}")

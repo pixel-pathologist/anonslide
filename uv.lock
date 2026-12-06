@@ -16,7 +16,7 @@ wheels = [
 
 [[package]]
 name = "anonslide"
-version = "0.1.0b1"
+version = "0.2.0b1"
 source = { editable = "." }
 dependencies = [
     { name = "openslide-bin" },
@@ -24,6 +24,7 @@ dependencies = [
     { name = "pictex" },
     { name = "pillow" },
     { name = "pydantic" },
+    { name = "tifffile" },
 ]
 
 [package.dev-dependencies]
@@ -40,6 +41,7 @@ requires-dist = [
     { name = "pictex", specifier = ">=2.3.0" },
     { name = "pillow", specifier = ">=12.3.0" },
     { name = "pydantic", specifier = ">=2.13.5" },
+    { name = "tifffile", specifier = ">=2025.1.10" },
 ]
 
 [package.metadata.requires-dev]
@@ -757,6 +759,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/a9/99/e58bb54055265fb01e387d414c33a62733821290cfa266509edb21d6446b/stretchable-1.1.8-cp38-abi3-win32.whl", hash = "sha256:642c8025ec7ea12d37a66fb4cdd5619513efc6f1617cf1cafdb01d49c18a2dc3", size = 347431, upload-time = "2025-10-29T22:14:36.721Z" },
     { url = "https://files.pythonhosted.org/packages/93/82/f632174499bf13fec72e58872d1df56abedb8ab36b9a9c4d2940f73a5f0c/stretchable-1.1.8-cp38-abi3-win_amd64.whl", hash = "sha256:42c10d864b3e8b2cb0ce16a64df6905318c6a78c6269041b1532c606bf6158c3", size = 356752, upload-time = "2025-10-29T22:14:38.445Z" },
     { url = "https://files.pythonhosted.org/packages/b8/68/99d5ccda98a60954095f60a49287384d1105cc2ee1d0fec7692f72e549b5/stretchable-1.1.8-cp38-abi3-win_arm64.whl", hash = "sha256:fec7556c160f73bd200af15570e6d219612499760172cb3485680e1286a7a316", size = 334560, upload-time = "2025-10-29T22:14:39.985Z" },
+]
+
+[[package]]
+name = "tifffile"
+version = "2026.11.26"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d1/d7/d1f14418e759dca772b49c3fbc9319d686cb1bdb26b2326896600ecd4a7d/tifffile-2026.11.26.tar.gz", hash = "sha256:1ae33db235b269809a1e18e123fbaf19aca8adfbc624b92ab10e83d15b0f12a0", size = 462559, upload-time = "2026-11-27T02:01:19.779Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5a/56/f8e1db6bc942ab6457a13c7ea8975d183b683fb9939dcc5cc59e39ad2c48/tifffile-2026.11.26-py3-none-any.whl", hash = "sha256:5a8abf8e792a94f43e5c318931fbc2fd61fb9469ca095cdc94a396f45d51cca5", size = 281496, upload-time = "2026-11-27T02:01:18.427Z" },
 ]
 
 [[package]]

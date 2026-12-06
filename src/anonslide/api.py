@@ -19,8 +19,8 @@ def anonymize_slide(
     """Pseudonymize a supported slide in place.
 
     This operation is destructive. Keep an independent backup of the original
-    slide before calling it. MIRAX XML sidecars are removed, while ``SLIDE_ID``
-    and ``BARCODE_VALUE`` are retained according to the MIRAX policy.
+    slide before calling it. Metadata and associated-image handling are
+    format-specific; see the documented MIRAX and SVS privacy policies.
     """
     if not isinstance(label_info, dict) or not all(
         isinstance(key, str) and isinstance(value, str)

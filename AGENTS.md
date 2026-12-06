@@ -90,6 +90,21 @@ For the supported MIRAX workflow:
 - Never limit privacy verification to the standalone label.
 - Do not print original slide names, identifiers, metadata dumps, or label contents during normal library operation.
 
+## Aperio SVS privacy policy
+
+For classic Aperio SVS layouts explicitly supported by the parser:
+
+- Rename the single `.svs` file consistently with the pseudonym.
+- Replace the Aperio `Filename` value in both base and thumbnail `ImageDescription` tags, omitting the `.svs` extension.
+- Clear the `User` value while retaining the field. Retain `ImageID`, acquisition timestamps, scanner identifiers, geometry, optical metadata, and ICC data intentionally.
+- Replace the standalone label using the shared label engine.
+- Replace macro pixels with a blank RGB image at the original dimensions. The replacement standalone label carries the pseudonymous details.
+- Preserve thumbnail pixels and every diagnostic compressed tile extent byte-for-byte.
+- Reject unknown Aperio metadata fields, malformed offsets, unsupported associated-image layouts, and BigTIFF before the first mutation.
+- Append replacement metadata and uncompressed RGB associated-image strips, then repoint only the relevant TIFF entries. Zero old identifying extents after verification.
+- Use a sparse undo journal for overwritten ranges and truncate appended bytes on rollback. Rename only after content verification.
+- Verify with fresh TIFF readers, OpenSlide, and QuPath on temporary copies. ImageScope compatibility is unverified.
+
 ## Label extensibility
 
 Label styling uses an immutable `LabelStyle`. It supports a caller-provided font path, font size, and background, text, key, and border colors while preserving the original defaults.

@@ -25,6 +25,7 @@ dependencies = [
     "pictex>=2.3.0",
     "pillow>=12.3.0",
     "pydantic>=2.13.5",
+    "tifffile>=2025.1.10",
 ]
 
 [project.urls]

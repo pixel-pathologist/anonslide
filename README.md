@@ -1,17 +1,18 @@
 # anonslide
 
-**Beta software for MIRAX and Aperio SVS whole-slide image pseudonymization.**
+**A library for fast (MIRAX and SVS) whole-slide image anonymisation and pseudonymization.**
 
-Anonslide changes identifying slide filenames, format-specific metadata, and associated label imagery without rescanning or re-exporting the diagnostic image pyramid. It provides a small Python API, an extensible label renderer, and a command-line interface.
+Anonslide is an easy-to-use Python library which changes identifying slide filenames, format-specific metadata, and associated label imagery without rescanning or re-exporting the diagnostic image pyramid. It provides a small Python API, an extensible label renderer, and a simple command-line interface.
 
 > **Destructive operation:** anonslide modifies the supplied slide **in place**, including format-specific metadata and associated images. Keep an independent backup of the original slide. Test the processed copy in your viewer and follow your institution's de-identification procedure before transferring it.
 
+
 ## Supported software and formats
 
-- Python 3.12 or later
+- Requires Python 3.12 or later
 - MIRAX `.mrxs` slides with their matching data directory
 - Classic Aperio SVS `.svs` files with the validated IFD and associated-image layout
-- BigTIFF SVS, generic TIFF, and other WSI formats are not supported in this beta
+- BigTIFF SVS, generic TIFF, and other WSI formats are **not supported** in this beta
 
 ## Installation
 
@@ -45,9 +46,14 @@ result = anonymize_slide(
 print(result.slide_path)  # STUDY_004_A1.mrxs
 ```
 
-The dictionary order determines the top-to-bottom label row order. The caller supplies all pseudonyms; anonslide does not create or retain an identity mapping.
+Anonslide can take string or `pathlib.Path` file paths.
+The label information is encoded using the dictionary order which translates into the top-to-bottom label row order. The caller supplies all pseudonyms; anonslide does not create or retain an identity mapping.
 
 The new name must contain 1-128 ASCII letters, numbers, spaces, underscores, or hyphens, and must start with a letter or number. Do not include a file extension.
+
+### Example Label Created by Anonslide
+
+![Example Slide Label](https://raw.githubusercontent.com/pixel-pathologist/anonslide/main/examples/example%20images/replacement-label.png "Slide Label Created with Anonslide")
 
 ### Custom label styling
 
@@ -120,7 +126,7 @@ It writes `anonslide-svs-demo/STUDY_SVS_2.svs`, checks both Aperio metadata desc
 | `Slidedat.ini` `SLIDE_NAME` | Replaced with an uppercase, underscore-separated pseudonym |
 | Standalone label image | Replaced with the generated label at the original dimensions |
 | Label/barcode region in `ScanDataLayer_WholeSlide` | Replaced with the generated label while retaining the surrounding composite |
-| Optional `.xml` sidecar | Removed because it can retain original metadata and is not required by viewers |
+| Optional `.xml` file | Removed because it can retain original metadata and is not required by viewers |
 | `SLIDE_ID` | **Retained intentionally** as internal numeric metadata |
 | `BARCODE_VALUE` | **Retained** because it stores stain type in the supported workflow |
 | Other acquisition metadata | Retained unless explicitly listed above |
@@ -155,7 +161,7 @@ OpenSlide and QuPath compatibility is verified for the two OpenSlide CMU samples
 - Retained numeric IDs, acquisition metadata, tissue appearance, and other technical metadata may permit linkage.
 - Overwriting file bytes does not guarantee secure physical erasure from SSDs, snapshots, journals, backups, or copy-on-write filesystems.
 - MIRAX and SVS layouts vary. Unsupported or inconsistent structures cause an error rather than silent partial processing.
-- For MIRAX, verify both the standalone label and whole-slide composite. For SVS, verify the replacement label and blank macro. Reopen results in OpenSlide and your clinical/research viewer, and inspect any sidecars before transfer.
+- For MIRAX, verify both the standalone label and whole-slide composite. For SVS, verify the replacement label and blank macro. Reopen results in OpenSlide and your clinical/research viewer, and inspect any XML files before transfer.
 - Do not open or modify the only copy of an original research slide.
 
 ## Development
@@ -176,41 +182,6 @@ ANONSLIDE_TEST_SVS=/path/to/slide.svs uv run pytest -m integration
 ```
 
 Mutation tests copy the slide to a temporary directory first. Never point a mutation test at an original slide. See `AGENTS.md` for architecture, privacy, testing, and branching rules.
-
-## Release and PyPI publishing
-
-Maintainers publish through GitHub Actions using PyPI trusted publishing (OIDC). No PyPI API token is stored in GitHub or entered locally.
-
-The trusted publisher configuration is:
-
-- Repository: `pixel-pathologist/anonslide`
-- Workflow: `.github/workflows/publish.yml`
-- GitHub environment: `pypi`
-
-Before a release, update the package version and `CHANGELOG.md` and merge the changes through a PR. Then:
-
-1. Open **Actions → Publish Python package → Run workflow** on `main`.
-2. Run once with `upload=false`. This tests Python 3.12-3.14, runs Ruff, builds the wheel and source archive, and checks them with Twine without publishing.
-3. Confirm that the `dist` artifact contains both distributions and that the publish job was skipped.
-4. Run the workflow again with `upload=true` and approve the `pypi` environment if requested.
-5. Verify the new version on the [anonslide PyPI page](https://pypi.org/project/anonslide/) and install it into a clean environment.
-6. Tag the verified commit and create a GitHub prerelease, attaching the artifacts produced by the workflow.
-
-For example, after verifying `0.2.0b1`:
-
-```bash
-git tag -a v0.2.0b1 -m "anonslide 0.2.0b1"
-git push origin v0.2.0b1
-
-gh release create v0.2.0b1 \
-  dist/anonslide-0.2.0b1-py3-none-any.whl \
-  dist/anonslide-0.2.0b1.tar.gz \
-  --title "anonslide 0.2.0b1" \
-  --notes "Classic Aperio SVS support through the unchanged anonslide API and CLI." \
-  --prerelease
-```
-
-Creating a GitHub release does not itself trigger publication in the current manual workflow. PyPI filenames are immutable: never replace artifacts under an existing version; increment the package version instead.
 
 ## License
 
